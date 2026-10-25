@@ -1,0 +1,132 @@
+{
+  "year": 2026,
+  "available_years": [
+    2026,
+    2025,
+    2024,
+    2023,
+    2021,
+    2020
+  ],
+  "summary": {
+    "episodes_watched": 534,
+    "chapters_read": 1,
+    "anime_completed": 44,
+    "manga_completed": 0,
+    "list_activity": 55,
+    "mean_score": 9.73,
+    "days_active": 108,
+    "most_active_day": "2026-07-19",
+    "most_active_count": 24,
+    "sociality": "Casual"
+  },
+  "monthly_activity": [
+    51,
+    80,
+    39,
+    60,
+    209,
+    30,
+    103,
+    104,
+    18,
+    29,
+    0,
+    0
+  ],
+  "top_genres": [
+    {
+      "name": "School",
+      "kind": "theme",
+      "count": 23
+    },
+    {
+      "name": "Romance",
+      "kind": "genre",
+      "count": 20
+    },
+    {
+      "name": "Comedy",
+      "kind": "genre",
+      "count": 19
+    },
+    {
+      "name": "Shounen",
+      "kind": "demographic",
+      "count": 18
+    },
+    {
+      "name": "Action",
+      "kind": "genre",
+      "count": 17
+    },
+    {
+      "name": "Drama",
+      "kind": "genre",
+      "count": 17
+    },
+    {
+      "name": "Fantasy",
+      "kind": "genre",
+      "count": 14
+    },
+    {
+      "name": "Adventure",
+      "kind": "genre",
+      "count": 11
+    },
+    {
+      "name": "Suspense",
+      "kind": "genre",
+      "count": 8
+    },
+    {
+      "name": "Psychological",
+      "kind": "theme",
+      "count": 8
+    },
+    {
+      "name": "Sci-Fi",
+      "kind": "genre",
+      "count": 7
+    },
+    {
+      "name": "Harem",
+      "kind": "theme",
+      "count": 7
+    },
+    {
+      "name": "Historical",
+      "kind": "theme",
+      "count": 7
+    },
+    {
+      "name": "Mystery",
+      "kind": "genre",
+      "count": 5
+    },
+    {
+      "name": "Mythology",
+      "kind": "theme",
+      "count": 5
+    },
+    {
+      "name": "Seinen",
+      "kind": "demographic",
+      "count": 4
+    }
+  ],
+  "user": {
+    "id": 7,
+    "username": "sample",
+    "display_name": "Sample"
+  },
+  "top_anime": [
+    {
+      "id": 32,
+      "media_type": "anime",
+      "title": "Sample anime"
+    }
+  ],
+  "top_manga": []
+}

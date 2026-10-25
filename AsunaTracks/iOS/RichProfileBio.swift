@@ -5,15 +5,20 @@ struct RichProfileBio: View {
     let text: String
     var mediaMaxHeight: CGFloat? = nil
     @State private var height: CGFloat = 80
+    @State private var visible = false
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
     var body: some View {
-        BioWebView(text: text, mediaMaxHeight: mediaMaxHeight, dark: scheme == .dark, height: $height, openExternal: { openURL($0) })
+        BioWebView(text: text, playbackActive: visible && scenePhase == .active, mediaMaxHeight: mediaMaxHeight, dark: scheme == .dark, height: $height, openExternal: { openURL($0) })
             .frame(height: height).frame(maxWidth: .infinity)
+            .onAppear { visible = true }
+            .onDisappear { visible = false }
     }
 }
 @MainActor private struct BioWebView {
     let text: String
+    let playbackActive: Bool
     let mediaMaxHeight: CGFloat?
     let dark: Bool
     @Binding var height: CGFloat
@@ -42,6 +47,7 @@ struct RichProfileBio: View {
         view.scrollView.isScrollEnabled = false
         #endif
         load(view, coordinator: context.coordinator)
+        context.coordinator.updatePlayback(view, active: playbackActive)
         return view
     }
     func load(_ view: WKWebView, coordinator: Coordinator) {
@@ -62,6 +68,12 @@ struct RichProfileBio: View {
     }
     @MainActor final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         var key: String?
+        private var playbackActive: Bool?
+        func updatePlayback(_ view: WKWebView, active: Bool) {
+            guard playbackActive != active else { return }
+            playbackActive = active
+            view.setAllMediaPlaybackSuspended(!active, completionHandler: nil)
+        }
         var height: Binding<CGFloat>
         let openExternal: (URL) -> Void
         init(height: Binding<CGFloat>, openExternal: @escaping (URL) -> Void) { self.height = height; self.openExternal = openExternal }
@@ -85,13 +97,13 @@ struct RichProfileBio: View {
 }
 extension BioWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView { makeView(context: context) }
-    func updateNSView(_ nsView: WKWebView, context: Context) { load(nsView, coordinator: context.coordinator) }
-    static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) { nsView.evaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause())"); nsView.configuration.userContentController.removeScriptMessageHandler(forName: "bioHeight") }
+    func updateNSView(_ nsView: WKWebView, context: Context) { load(nsView, coordinator: context.coordinator); context.coordinator.updatePlayback(nsView, active: playbackActive) }
+    static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) { nsView.setAllMediaPlaybackSuspended(true, completionHandler: nil); nsView.configuration.userContentController.removeScriptMessageHandler(forName: "bioHeight") }
 }
 #else
 extension BioWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { makeView(context: context) }
-    func updateUIView(_ uiView: WKWebView, context: Context) { load(uiView, coordinator: context.coordinator) }
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) { uiView.evaluateJavaScript("document.querySelectorAll('video').forEach(v=>v.pause())"); uiView.configuration.userContentController.removeScriptMessageHandler(forName: "bioHeight") }
+    func updateUIView(_ uiView: WKWebView, context: Context) { load(uiView, coordinator: context.coordinator); context.coordinator.updatePlayback(uiView, active: playbackActive) }
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) { uiView.setAllMediaPlaybackSuspended(true, completionHandler: nil); uiView.configuration.userContentController.removeScriptMessageHandler(forName: "bioHeight") }
 }
 #endif

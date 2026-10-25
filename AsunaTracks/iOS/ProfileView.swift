@@ -106,6 +106,7 @@ struct SiteFeature: Identifiable, Hashable {
         .init(title: "Seasons", path: "/season", icon: "leaf"),
         .init(title: "Genres", path: "/genres", icon: "tag"),
         .init(title: "Messages", path: "/messages", icon: "bubble.left.and.bubble.right"),
+        .init(title: "Notifications", path: "/notifications", icon: "bell"),
         .init(title: "Wrapped", path: "/wrapped", icon: "gift"),
         .init(title: "Playback Progress", path: "/playback-progress", icon: "play.rectangle"),
         .init(title: "My Edits", path: "/suggestions", icon: "pencil"),
@@ -159,6 +160,14 @@ struct SiteFeatureView: View {
         else if !forceWebsite && path == "/season" { SeasonsView() }
         else if !forceWebsite && path == "/genres" { GenresView() }
         else if !forceWebsite && path == "/announcements" { AnnouncementsView() }
+        else if !forceWebsite && path == "/messages" { NativeMessagesView() }
+        else if !forceWebsite && path == "/notifications" { NativeNotificationsView() }
+        else if !forceWebsite && path == "/playback-progress" { NativePlaybackProgressView() }
+        else if !forceWebsite && path == "/wrapped" { NativeWrappedView() }
+        else if !forceWebsite && path == "/store" { NativePointsStoreView() }
+        else if !forceWebsite && path == "/suggestions" { NativeCatalogEditsView() }
+        else if !forceWebsite && path == "/map" { NativeUserMapView() }
+        else if !forceWebsite && path == "/amvs" { NativeAMVsView() }
         else { websiteBody }
     }
     private var websiteBody: some View {
@@ -283,3 +292,7 @@ extension SiteWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) { updateView(uiView) }
 }
 #endif
+
+struct NativeExploreView: View {
+    var body: some View { ScrollView { WebsiteFeatureLinks().padding(20).frame(maxWidth: 1100).frame(maxWidth: .infinity) }.asunaSurface().navigationTitle("Explore AsunaTracks") }
+}

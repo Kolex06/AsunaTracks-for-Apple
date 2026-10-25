@@ -6,9 +6,9 @@ Native apps for **iPhone, iPad, Apple Watch, and Mac**, connected to your existi
 
 | Device | Download | Installation |
 | --- | --- | --- |
-| Mac | [Mac app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.3/AsunaTracks-macOS.zip) | Unzip and move into Applications. Development-signed; not notarized. |
-| iPhone and iPad | [Universal unsigned IPA](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.3/AsunaTracks-iPhone-iPad-unsigned.ipa) | Requires your own Apple signing. Includes the companion Watch app. |
-| Apple Watch | [Unsigned Watch app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.3/AsunaTracks-Apple-Watch-unsigned.zip) | Requires developer signing and installation, normally through Xcode. |
+| Mac | [Mac app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-macOS.zip) | Unzip and move into Applications. Development-signed; not notarized. |
+| iPhone and iPad | [Universal unsigned IPA](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-iPhone-iPad-unsigned.ipa) | Requires your own Apple signing. Includes the companion Watch app. |
+| Apple Watch | [Unsigned Watch app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-Apple-Watch-unsigned.zip) | Requires developer signing and installation, normally through Xcode. |
 | Source | [Source ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/archive/refs/heads/main.zip) | Open the Xcode project to build for any supported device. |
 
 **[Installation guide](INSTALL.md) · [All releases](https://github.com/Kolex06/AsunaTracks-for-Apple/releases)**
@@ -17,13 +17,13 @@ Requires **macOS 26+, iOS/iPadOS 26+, or watchOS 26+**. iPhone/iPad and Watch do
 
 ## Included
 
-- Discover's draggable cover fan, momentum, and horizontal trackpad scrolling on Mac; no Shift key needed. Native For You uses the site's authenticated recommendations, reasons, and genre mixes, with honest fallback/sign-in states. Upcoming, most-tracked, highly rated, recent updates, and popular characters have their own sections.
+- Discover's clickable cover fan, drag momentum, and horizontal trackpad scrolling on Mac; no Shift key needed. Native For You uses the site's authenticated recommendations, reasons, and genre mixes, with honest fallback/sign-in states. Upcoming, most-tracked, highly rated, recent updates, and popular characters have their own sections.
 - Native Browse and separate Top rankings, anime/manga/novel/character search, genres, and automatic pagination. Novels use the dedicated `/public/api/novels` catalog.
 - Aligned portrait cards, two-line titles, separate AsunaTracks/MAL scores, rating counts, status colors, and artwork fallbacks.
-- Native title details with episodes, characters, related titles, artwork, reviews, favorites, and tracking controls.
+- Native title details with Grid, Number and Detailed episode layouts, episode voting, characters, related titles, artwork, reviews, favorites, and tracking controls.
 - My List with category/status filters, actual update-time sorting, notes, scores, and episode/chapter logging.
 - Account colors, custom accent, and intensity from the settings API. Local light/dark/system appearance.
-- Native profiles, animated GIF avatars/banners, rich image/GIF/video bios, Community posts/comments/replies and API likes, collections, release schedules, seasons, genres, and announcements. Other sections open in a focused website view on Mac, iPhone, and iPad.
+- Native profiles, animated GIF avatars/banners, rich image/GIF/video bios, Community posts/comments/replies and API likes, collections, release schedules, seasons, genres, and announcements. Native collection tools, messages, notifications, playback progress, Wrapped, points Store, AMV discussions, community map, and catalog correction forms use the API on Mac, iPhone, and iPad. See [API coverage](NATIVE_API_COVERAGE.md) for remaining website flows.
 - Branded loaders, Liquid Glass controls, larger-text layouts, VoiceOver labels, and Reduce Motion support.
 - An independent Watch app with covers, its own sign-in, and direct API updates while the iPhone app is closed. Internet access is required.
 
@@ -35,7 +35,7 @@ Requires **macOS 26+, iOS/iPadOS 26+, or watchOS 26+**. iPhone/iPad and Watch do
 - **Upcoming:** releases from your own synced list, covering this and next week in local time.
 - **My List:** recently updated titles with actual server update times.
 - **+1 ep:** interactive buttons on supported Watching/My List layouts mark the next anime episode in the background. Actions check the account and fresh progress first; stale/repeated buttons refresh instead of blindly advancing again.
-- Optional pinned progress appears in a Live Activity and Dynamic Island on supported iPhones, with system mirroring to the Watch Smart Stack. Remote changes do not push into a closed app's Live Activity.
+- Watching Now follows actual playback in a Live Activity while the app is open. Closed-app push integration remains disabled until backend deployment, APNs provisioning and real-device verification are complete; see [integration status](docs/apple-live-activities-client.md).
 
 Sign in once on each device before adding widgets. Circular/inline widgets remain compact title/progress links. Widget actions need internet access. Passwords are never stored; device-local session cookies stay in the Keychain, and only display snapshots/artwork use the shared container.
 
@@ -53,7 +53,7 @@ Use `python3 script/configure_signing.py --team YOURTEAMID --bundle-id your.uniq
 
 On the configured development Mac, `./script/build_and_run.sh --verify` builds, installs, and opens one copy at `~/Applications/AsunaTracks.app`, unregistering temporary build copies. Debug/log flags are available. `Package.swift` offers a source-only Mac build without widgets.
 
-`./script/package_release.sh 1.0.0-beta.3` prepares every platform's downloads, the installation guide, and SHA-256 checksums under `dist/1.0.0-beta.3`. Portable device packages exclude private provisioning profiles. The Mac package uses development signing and is not notarized.
+`./script/package_release.sh 1.0.0-beta.4` prepares every platform's downloads, the installation guide, and SHA-256 checksums under `dist/1.0.0-beta.4`. Portable device packages exclude private provisioning profiles. The Mac package uses development signing and is not notarized.
 
 ## Verification and limits
 
@@ -76,8 +76,8 @@ swiftc -module-cache-path /tmp/asuna-test-cache AsunaTracks/Shared/Models.swift 
 /tmp/asuna-recommendation-tests Tests/Fixtures/discover-recommendations.json
 ```
 
-### Build 7 platform parity
+### Build 8 updates
 
-Beta 3 includes the same shared media/character grid alignment, Continue Watching/Reading, and personalized For You implementations on iPhone, iPad, and Mac. Continue cards show covers, actual progress, next episode/chapter, remaining count, and a guarded +1 action. Cards adapt to each window width and support snapping and previous/next navigation. Watch uses its own compact continuation list with direct +1 actions and independent API access.
+Beta 4 includes the same shared media/character grid alignment, Continue Watching/Reading, and personalized For You implementations on iPhone, iPad, and Mac. Continue cards show covers, actual progress, next episode/chapter, remaining count, and a guarded +1 action. Cards adapt to each window width and support snapping and previous/next navigation. Watch uses its own compact continuation list with direct +1 actions and independent API access.
 
 Every release includes `BUILD_MANIFEST.json` with the app/widget bundle versions and supported device families. Packaging rejects mixed versions, missing widgets, private provisioning profiles, and an IPA that does not support both iPhone and iPad.

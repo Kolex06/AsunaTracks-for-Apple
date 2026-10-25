@@ -1,0 +1,45 @@
+{
+  "points": 0,
+  "user": null,
+  "items": [
+    {
+      "id": 1,
+      "key": "sao-survivor",
+      "name": "SAO Survivor",
+      "description": "A small badge for profiles that lived through the first floor.",
+      "type": "badge",
+      "price": 260,
+      "value": "SAO Survivor",
+      "image_url": null,
+      "available": true,
+      "owned": false,
+      "equipped": false
+    },
+    {
+      "id": 197,
+      "key": "beater-badge",
+      "name": "Beater",
+      "description": "A bold badge for players who know the game better than most.",
+      "type": "badge",
+      "price": 360,
+      "value": "Beater",
+      "image_url": null,
+      "available": true,
+      "owned": false,
+      "equipped": false
+    },
+    {
+      "id": 198,
+      "key": "frontliner-badge",
+      "name": "Frontliner",
+      "description": "A badge for users pushing their list, edits, and activity forward.",
+      "type": "badge",
+      "price": 220,
+      "value": "Frontliner",
+      "image_url": null,
+      "available": true,
+      "owned": false,
+      "equipped": false
+    }
+  ]
+}

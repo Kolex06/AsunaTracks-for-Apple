@@ -297,12 +297,14 @@ struct CharacterDetailView: View {
                 HStack(alignment: .top, spacing: 20) {
                     AsunaArtwork(path: character.imageUrl, accent: theme.accent, fallbackPaths: character.imageFallbacks ?? [])
                         .frame(width: 112, height: 164).clipShape(.rect(cornerRadius: 18))
+                        .enlargeArtwork(path: character.imageUrl, title: character.name, fallbackPaths: character.imageFallbacks ?? [])
                     VStack(alignment: .leading, spacing: 10) {
                         Text("CHARACTER").font(.caption.bold()).tracking(2).foregroundStyle(theme.accent)
                         Text(character.name).font(.title2.bold())
                         if let japanese = character.nameKanji { Text(japanese).font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
+                NavigationLink { NativeCatalogSuggestionView(target: .character(character)) } label: { Label("Suggest a correction", systemImage: "pencil") }.buttonStyle(.glass)
                 if loading { AsunaLoadingView(title: "Loading character…", accent: theme.accent).frame(maxWidth: .infinity) }
                 if let error { FailureView(message: error) { Task { await load() } } }
                 NavigationLink {

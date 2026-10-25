@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "episode": 9,
+      "position_seconds": 97.64048,
+      "duration_seconds": 1745.076666,
+      "state": "paused",
+      "source": "Asunatracks Mini (Netflix)",
+      "updated_at": "2026-10-23T23:53:24+00:00",
+      "media_id": 8953,
+      "media_type": "anime",
+      "format": "ONA",
+      "title": "Sample title 1",
+      "title_english": "Sample title 1",
+      "title_japanese": "\u30b5\u30a4\u30d0\u30fc\u30d1\u30f3\u30af \u30a8\u30c3\u30b8\u30e9\u30f3\u30ca\u30fc\u30ba2",
+      "image_url": "https://example.com/image.jpg",
+      "episode_title": "Strictly Reserved for You",
+      "episode_title_japanese": "\u55b0\u3046\u8005\u3068\u55b0\u308f\u308c\u308b\u8005",
+      "episode_title_romaji": "Kuu Mono to Kuwareru Mono",
+      "episode_image_url": "https://example.com/image.jpg"
+    },
+    {
+      "episode": 7,
+      "position_seconds": 40.701921,
+      "duration_seconds": 1543.063,
+      "state": "paused",
+      "source": "Seanime",
+      "updated_at": "2026-10-19T23:05:45+00:00",
+      "media_id": 9928,
+      "media_type": "anime",
+      "format": "TV",
+      "title": "Sample title 2",
+      "title_english": "Sample title 2",
+      "title_japanese": "\u6c37\u83d3",
+      "image_url": "https://example.com/image.jpg",
+      "episode_title": "Upon Seeing the True Nature",
+      "episode_title_japanese": "\u6b63\u4f53\u898b\u305f\u308a",
+      "episode_title_romaji": "Shoutai Mitari",
+      "episode_image_url": "https://example.com/image.jpg"
+    }
+  ]
+}

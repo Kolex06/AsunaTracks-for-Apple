@@ -28,6 +28,19 @@ import Foundation
         precondition(!ProfileBio.fragment("webm-sound(https://example.com/file.html)").contains("<video"))
         let item = ProgressItem(id: "manga:29", mediaID: 29, mediaType: "manga", title: "A story", imageURL: nil, progress: 12, total: 100, unit: "chapters", status: "reading")
         precondition(item.url.absoluteString == "asunatracks://media/manga/29")
+        var coverA = item
+        coverA = ProgressItem(id: item.id, mediaID: item.mediaID, mediaType: item.mediaType, title: item.title,
+            imageURL: "https://example.com/first.jpg", progress: item.progress, total: item.total, unit: item.unit, status: item.status)
+        let coverB = ProgressItem(id: item.id, mediaID: item.mediaID, mediaType: item.mediaType, title: item.title,
+            imageURL: "https://example.com/updated.jpg", progress: item.progress, total: item.total, unit: item.unit, status: item.status)
+        precondition(ProgressCache.coverFileName(for: coverA) != ProgressCache.coverFileName(for: coverB), "Changed website covers must invalidate widget artwork")
+        precondition(ProgressCache.coverFileName(for: coverA) == ProgressCache.coverFileName(for: coverA))
+        func row(_ id: Int, _ date: String?) throws -> ListEntry {
+            let media = try Coding.decoder.decode(Media.self, from: JSONSerialization.data(withJSONObject: ["id": id, "media_type": "anime", "title": "Test"]))
+            return ListEntry(media: media, status: "watching", progress: 1, updatedAt: date)
+        }
+        let sorted = ProgressPublisher.recentEntries(try [row(1, nil), row(2, "2026-10-23T10:00:00Z"), row(3, "2026-10-23T12:00:00Z"), row(4, "2026-10-23T10:00:00Z"), row(5, "unknown")])
+        precondition(sorted.map { $0.media.id } == [3, 2, 4, 1, 5], "Newest widgets preserve server order for ties and unknown dates")
         let snapshot = ProgressSnapshot(username: "tester", updatedAt: Date(timeIntervalSince1970: 100), items: [item])
         let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: JSONEncoder().encode(snapshot))
         precondition(decoded.items == [item] && decoded.username == "tester")

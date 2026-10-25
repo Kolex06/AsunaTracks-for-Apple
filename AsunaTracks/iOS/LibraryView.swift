@@ -183,6 +183,9 @@ struct AccountView: View {
             }
             if let error, store.user != nil { Section { Text(error).foregroundStyle(.red).accessibilityLabel("Error: \(error)") } }
             if let user = store.user {
+                #if os(iOS)
+                LiveActivityAccountSettings(user: user).id(user.id)
+                #endif
                 Section("Account preferences") {
                     LabeledContent("Explicit catalog items", value: user.showNsfw == true ? "Shown" : "Hidden")
                     LabeledContent("Profile visibility", value: user.profilePrivate == true ? "Private" : "Public")

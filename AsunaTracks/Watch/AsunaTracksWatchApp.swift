@@ -10,13 +10,41 @@ extension WatchStore {
     @State private var store = WatchStore()
     @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
-        WindowGroup { WatchLibraryView().environment(store).tint(store.accent)
+        WindowGroup { root.environment(store).tint(store.accent)
             .task { await store.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active && store.accountLoaded { Task { await store.refresh() } }
             } }
     }
+    @ViewBuilder private var root: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-episodes") { WatchEpisodePreview() }
+        else { WatchLibraryView() }
+        #else
+        WatchLibraryView()
+        #endif
+    }
 }
+
+#if DEBUG
+/// Read-only catalog preview for simulator layout checks. Never supplies a test account.
+private struct WatchEpisodePreview: View {
+    @State private var media: Media?
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            if let media { WatchEpisodesView(media: media) }
+            else if let error { Text(error) }
+            else { AsunaLoadingView(title: "Loading episodes…", compact: true) }
+        }.task {
+            do {
+                let response: DetailResponse = try await APIClient.shared.request("public/api/anime/1")
+                media = response.media
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+#endif
 
 struct WatchLibraryView: View {
     @Environment(WatchStore.self) private var store
@@ -144,6 +172,11 @@ struct WatchProgressView: View {
                         Text("Up next · \(entry.media.mediaType == "anime" ? "Episode" : "Chapter") \((entry.progress ?? 0) + 1)")
                             .font(.subheadline.bold()).foregroundStyle(store.accent)
                     }
+                    if entry.media.mediaType == "anime" {
+                        NavigationLink { WatchEpisodesView(media: entry.media) } label: {
+                            Label("Episodes & votes", systemImage: "list.number")
+                        }.buttonStyle(.glass)
+                    }
                     Text(store.needsRefresh ? "Refresh your list before logging again." : "Updates AsunaTracks directly. An internet connection is required.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.padding(.horizontal, 8)
             } else { Text("All caught up! Refresh to see your current titles.").padding() }
@@ -173,6 +206,116 @@ struct WatchProgressView: View {
                 .padding(.horizontal, 8).padding(.bottom, 2)
                 .sensoryFeedback(.success, trigger: successfulUpdates)
             }
+        }
+    }
+}
+
+/// Reads and votes using the Watch's own HTTPS session; the iPhone need not be open.
+private struct WatchEpisodesView: View {
+    let media: Media
+    @Environment(WatchStore.self) private var store
+    @State private var items: [MediaEpisode] = []
+    @State private var pages: [Int: Int] = [:]
+    @State private var page = 0
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var error: String?
+    @State private var busy: Set<Int> = []
+    @State private var voteErrors: [Int: String] = [:]
+    @State private var generation = UUID()
+
+    var body: some View {
+        List {
+            Text(media.displayTitle).font(.headline)
+            if store.user == nil { Text("Sign in on your Watch to vote.").font(.footnote) }
+            ForEach(items) { episode in
+                VStack(alignment: .leading, spacing: 8) {
+                    if let image = episode.imageUrl ?? episode.coverImageUrl, !image.isEmpty {
+                        AsunaArtwork(path: image, accent: store.accent).frame(height: 70).clipShape(.rect(cornerRadius: 10))
+                    }
+                    Text("Episode \(episode.number)").font(.caption.bold()).foregroundStyle(store.accent)
+                    if let title = episode.title { Text(title).font(.footnote).fixedSize(horizontal: false, vertical: true) }
+                    HStack(spacing: 4) {
+                        voteButton(episode, direction: -1)
+                        VStack(spacing: 2) {
+                            Text("\(episode.votes?.score ?? 0)").font(.caption.bold())
+                            Text("−\(episode.votes?.down ?? 0) / +\(episode.votes?.up ?? 0)").font(.caption2).foregroundStyle(.secondary)
+                        }.monospacedDigit().frame(maxWidth: .infinity)
+                        voteButton(episode, direction: 1)
+                    }
+                    if let message = voteErrors[episode.id] {
+                        Text(message).font(.caption2).foregroundStyle(.secondary)
+                        Button("Refresh votes") { Task { await changeVote(episode, direction: nil) } }
+                            .font(.caption).disabled(busy.contains(episode.id))
+                    }
+                }.padding(.vertical, 4)
+            }
+            if loading { AsunaLoadingView(title: "Loading episodes…", accent: store.accent, compact: true) }
+            if let error {
+                Text(error).font(.footnote)
+                Button("Try again") { Task { await loadMore() } }
+            } else if hasMore && !loading {
+                Button("More episodes") { Task { await loadMore() } }
+            } else if !loading && items.isEmpty { Text("No episodes available yet.").font(.footnote) }
+        }
+        .navigationTitle("Episodes")
+        .task(id: "\(media.id):\(store.user?.id ?? -1)") {
+            generation = UUID(); items = []; pages = [:]; page = 0; hasMore = false
+            busy = []; voteErrors = [:]; loading = false; error = nil
+            await loadMore()
+        }
+    }
+    private func voteButton(_ episode: MediaEpisode, direction: Int) -> some View {
+        let selected = episode.votes?.userVote == direction
+        let symbol = direction == 1 ? "hand.thumbsup" : "hand.thumbsdown"
+        return Button { Task { await changeVote(episode, direction: direction) } } label: {
+            Image(systemName: symbol + (selected ? ".fill" : ""))
+                .foregroundStyle(selected ? store.accent : .secondary)
+                .frame(minWidth: 44, minHeight: 44)
+        }.buttonStyle(.borderless)
+            .disabled(store.user == nil || busy.contains(episode.id) || voteErrors[episode.id] != nil)
+            .accessibilityLabel("\(selected ? "Clear vote" : direction == 1 ? "Upvote" : "Downvote") for episode \(episode.number)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func loadMore() async {
+        guard !loading else { return }
+        let token = generation, account = store.user?.id
+        loading = true; error = nil
+        defer { if generation == token { loading = false } }
+        do {
+            let next = page + 1
+            let response = try await APIClient.shared.episodePage(mediaID: media.id, page: next)
+            try Task.checkCancellation()
+            guard generation == token, store.user?.id == account else { return }
+            for item in response.items {
+                if !items.contains(where: { $0.id == item.id }) { items.append(item) }
+                pages[item.id] = next
+            }
+            page = next; hasMore = response.hasMore
+        } catch is CancellationError {} catch {
+            if generation == token, store.user?.id == account { self.error = error.localizedDescription }
+        }
+    }
+    private func changeVote(_ episode: MediaEpisode, direction: Int?) async {
+        guard let account = store.user?.id, let number = episode.episodeNumber,
+              let page = pages[episode.id], !busy.contains(episode.id) else { return }
+        let token = generation
+        busy.insert(episode.id)
+        defer { if generation == token { busy.remove(episode.id) } }
+        do {
+            if let direction {
+                try await APIClient.shared.voteEpisode(mediaID: media.id, episode: number,
+                    vote: episode.votes?.toggling(direction) ?? direction)
+            }
+            guard generation == token, store.user?.id == account else { return }
+            let response = try await APIClient.shared.episodePage(mediaID: media.id, page: page)
+            guard generation == token, store.user?.id == account else { return }
+            for item in response.items {
+                if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].votes = item.votes }
+            }
+            voteErrors[episode.id] = nil
+        } catch {
+            if generation == token, store.user?.id == account { voteErrors[episode.id] = error.localizedDescription }
         }
     }
 }

@@ -29,7 +29,6 @@ struct DiscoverForYouContent: View {
     @State private var selectedMix: String?
     @State private var signIn = false
     @ScaledMetric(relativeTo: .subheadline) private var cardWidth = 180.0
-    @ScaledMetric(relativeTo: .subheadline) private var placeholderHeight = 560.0
 
     init(compact: Bool, refreshID: UUID, feed: RecommendationFeed? = nil) {
         self.compact = compact; self.refreshID = refreshID
@@ -39,6 +38,8 @@ struct DiscoverForYouContent: View {
     private var response: DiscoverRecommendationResponse? { feed.context == context ? feed.response : nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            // Keep the compact heading with its result, rather than floating above an empty rail.
+            if store.accountLoaded && (!compact || response != nil || store.user == nil || feed.error != nil) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(response?.isPersonalized == false ? "Discover picks" : "For You", systemImage: "sparkles")
@@ -54,7 +55,11 @@ struct DiscoverForYouContent: View {
                         .buttonStyle(.glass).disabled(feed.loading).accessibilityLabel("Refresh recommendations")
                 }
             }
-            if store.user == nil {
+            }
+            if !store.accountLoaded {
+                AsunaLoadingView(title: "Loading your recommendations…", accent: theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 100 : 240)
+            } else if store.user == nil {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Your next favorite should feel like you.").font(.headline)
                     Text("Sign in to get the website’s recommendations from your favorites, scores, and list activity.")
@@ -94,11 +99,14 @@ struct DiscoverForYouContent: View {
             } else if let error = feed.error {
                 FailureView(message: error) { Task { await reload() } }
             } else {
-                AsunaLoadingView(title: "Finding stories for you…", accent: theme.accent).frame(maxWidth: .infinity).frame(minHeight: compact ? placeholderHeight : 360)
+                AsunaLoadingView(title: "Finding stories for you…", accent: theme.accent)
+                    .frame(maxWidth: .infinity).frame(minHeight: compact ? 100 : 240)
+                    .padding(.vertical, 12)
+                    .background(theme.accent.opacity(0.04), in: .rect(cornerRadius: 18))
             }
         }
-        .task(id: RecommendationRequestKey(context: context, refreshID: refreshID)) { await reload() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
+        .task(id: RecommendationRequestKey(context: context, refreshID: refreshID)) { await reload(force: false) }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await reload(force: false) } } }
         .sheet(isPresented: $signIn) { NavigationStack { AccountView() }.environment(store).frame(minWidth: 320, minHeight: 360) }
     }
     private var description: String {
@@ -141,18 +149,19 @@ struct DiscoverForYouContent: View {
             }.frame(maxWidth: .infinity, alignment: .topLeading)
         }.buttonStyle(.plain)
     }
-    private func reload() async {
+    private func reload(force: Bool = true) async {
         let next = context
         if feed.context != next { selectedMix = nil }
-        await feed.load(context: next)
+        await feed.load(context: next, force: force)
     }
 }
 
 struct DiscoverCharacterRail: View {
     @Environment(\.accountTheme) private var theme
-    @State private var items: [AsunaCharacter] = []
-    @State private var error: String?
-    @State private var loading = true
+    let feed: DiscoverCatalogFeed
+    private var items: [AsunaCharacter] { feed.characters }
+    private var error: String? { feed.errors["characters"] }
+    private var loading: Bool { feed.loading.contains("characters") }
     @ScaledMetric(relativeTo: .subheadline) private var cardWidth = 160.0
     @ScaledMetric(relativeTo: .subheadline) private var placeholderHeight = 330.0
     var body: some View {
@@ -165,7 +174,7 @@ struct DiscoverCharacterRail: View {
             }
             Text("Meet the community’s favorites.").font(.caption).foregroundStyle(.secondary)
             if loading { AsunaLoadingView(accent: theme.accent).frame(maxWidth: .infinity).frame(height: placeholderHeight) }
-            else if let error { FailureView(message: error) { Task { await load() } } }
+            else if let error { FailureView(message: error) { Task { await feed.retry("characters") } } }
             else if items.isEmpty { Text("No characters available yet.").foregroundStyle(.secondary) }
             else {
                 ScrollView(.horizontal) {
@@ -176,15 +185,6 @@ struct DiscoverCharacterRail: View {
                     }
                 }.appRailScrollIndicators()
             }
-        }.task { await load() }
-    }
-    private func load() async {
-        loading = true; error = nil
-        defer { loading = false }
-        do {
-            let page: CharacterPage = try await APIClient.shared.request("api/discover/section", query: ["section": "characters"])
-            try Task.checkCancellation()
-            items = page.items
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
     }
 }

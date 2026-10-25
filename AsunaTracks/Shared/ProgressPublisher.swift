@@ -4,13 +4,16 @@ import WidgetKit
 #endif
 
 enum ProgressPublisher {
+    static func recentEntries(_ entries: [ListEntry]) -> [ListEntry] {
+        // Parse each date once, rather than constructing formatters on every sort comparison.
+        entries.enumerated().map { (offset: $0.offset, entry: $0.element, date: WidgetDate.parse($0.element.updatedAt)) }
+            .sorted { left, right in
+                if left.date == right.date { return left.offset < right.offset }
+                return (left.date ?? .distantPast) > (right.date ?? .distantPast)
+            }.map(\.entry)
+    }
     static func publish(entries: [ListEntry], user: User?) {
-        // Preserve server order when timestamps are absent; newest real updates come first.
-        let sorted = entries.enumerated().sorted { left, right in
-            let a = WidgetDate.parse(left.element.updatedAt), b = WidgetDate.parse(right.element.updatedAt)
-            if a == b { return left.offset < right.offset }
-            return (a ?? .distantPast) > (b ?? .distantPast)
-        }.map(\.element)
+        let sorted = recentEntries(entries)
         func item(_ entry: ListEntry) -> ProgressItem {
             ProgressItem(id: entry.id, mediaID: entry.media.id, mediaType: entry.media.mediaType,
                 title: entry.media.displayTitle, imageURL: entry.media.imageUrl, progress: entry.progress ?? 0,

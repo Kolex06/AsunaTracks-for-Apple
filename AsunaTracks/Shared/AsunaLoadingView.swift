@@ -46,6 +46,7 @@ struct AsunaArtwork: View {
     var accent: Color = .pink
     var fallbackPaths: [String] = []
     var animateLoading = true
+    var contentMode: ContentMode = .fill
     @State private var attempt = 0
     @State private var candidate = 0
     private var candidates: [URL] {
@@ -66,11 +67,11 @@ struct AsunaArtwork: View {
     var body: some View {
         GeometryReader { geometry in
             if let url, ["gif", "apng"].contains(url.pathExtension.lowercased()) {
-                AnimatedArtwork(url: url, accent: accent)
+                AnimatedArtwork(url: url, accent: accent, contentMode: contentMode)
             } else {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().scaledToFill()
+                        image.resizable().aspectRatio(contentMode: contentMode)
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped().accessibilityHidden(true)
                     }
@@ -195,6 +196,7 @@ private actor AnimatedArtworkCache {
 private struct AnimatedArtwork: View {
     let url: URL
     let accent: Color
+    var contentMode: ContentMode = .fill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var frames: AnimatedArtworkFrames?
@@ -207,7 +209,7 @@ private struct AnimatedArtwork: View {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || luminanceReduced || frames.images.count == 1)) { context in
                     let time = max(0, context.date.timeIntervalSince(started)).truncatingRemainder(dividingBy: frames.duration)
                     let index = reduceMotion || luminanceReduced ? 0 : (frames.frameEnds.firstIndex { time < $0 } ?? 0)
-                    Image(decorative: frames.images[index], scale: 1).resizable().scaledToFill()
+                    Image(decorative: frames.images[index], scale: 1).resizable().aspectRatio(contentMode: contentMode)
                         .frame(width: geometry.size.width, height: geometry.size.height).clipped()
                 }
             } else if failed {

@@ -52,6 +52,12 @@ enum ModelContractTests {
         precondition(collectionPage.items.count == 2)
         let collectionDetail = try fixture("collection-native-detail.json", CollectionResponse.self).collection
         precondition(collectionDetail.id == 2 && collectionDetail.items?.count == 7)
+        precondition(collectionDetail.typeLabel == "Watch order" && collectionDetail.titleCount == 7)
+        precondition(collectionDetail.artwork == collectionDetail.heroImageUrl, "Collection artwork must prefer the website hero, including GIFs")
+        let fallbackCollection = try Coding.decoder.decode(TrackCollection.self, from: Data(#"{"id":9,"title":"Fallback","hero_image_url":" ","banner_url":"https://example.com/banner.jpg","collection_type":"ranking","visibility":"private","collaborative":true,"preview_items":[]}"#.utf8))
+        precondition(fallbackCollection.artwork == "https://example.com/banner.jpg")
+        precondition(fallbackCollection.typeLabel == "Ranking" && fallbackCollection.visibility == "private" && fallbackCollection.collaborative == true)
+
         precondition(collectionDetail.items?.first?.media.id == 32)
         precondition(!(collectionDetail.items?.first?.note ?? "").isEmpty)
         let schedule = try fixture("schedule-native.json", ScheduleResponse.self)

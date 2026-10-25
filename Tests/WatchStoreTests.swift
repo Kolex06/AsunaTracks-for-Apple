@@ -110,6 +110,13 @@ actor FakeWatchAPI: WatchServing {
         await loginStore.login(username: "watch-test", password: "test-only")
         precondition(loginStore.user?.id == account.id && loginStore.entries.count == 1)
 
+        var planned = original; planned.status = "planning"
+        var completed = original; completed.status = "completed"
+        let completeAPI = FakeWatchAPI(user: account, steps: [.list(ListResponse(items: [original, planned, completed]))])
+        let completeStore = WatchStore(api: completeAPI, defaults: defaults())
+        await completeStore.refresh()
+        precondition(completeStore.entries.count == 1, "The wrist continuation list stays active-only")
+        precondition(ProgressPublisher.lastEntries.count == 3, "Upcoming and recently updated widgets need the full library")
         print("PASS: direct Watch refresh/login/update; theme/cache; stale progress; offline and expired sessions; uncertain writes; post-write refresh; sign-out cleanup")
     }
 }

@@ -15,7 +15,7 @@ extension APIClient: WatchServing {
     func sessionUser() async throws -> UserResponse { try await request("api/me") }
     func settingsUser() async throws -> UserResponse { try await request("api/account/settings") }
     func loadList() async throws -> ListResponse { try await request("api/list") }
-    func forgetSession() { SessionVault.clear() }
+    func forgetSession() { clearLocalSession() }
 }
 
 /// All Watch reads and writes go directly to AsunaTracks. No WCSession dependency.
@@ -131,7 +131,7 @@ final class WatchStore {
     private func apply(_ list: ListResponse) {
         entries = list.items.filter(\.active)
         lastUpdated = Date()
-        ProgressPublisher.publish(entries: entries, user: user)
+        ProgressPublisher.publish(entries: list.items, user: user)
         if let data = try? Coding.encoder.encode(ListResponse(items: entries, theme: theme)) {
             defaults.set(data, forKey: "cachedList")
             defaults.set(lastUpdated, forKey: "lastUpdated")

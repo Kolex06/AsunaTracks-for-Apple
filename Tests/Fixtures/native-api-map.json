@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "map_key": "sample-country",
+      "map_location": {
+        "label": "Example country",
+        "country": "Example country",
+        "lat": 0.0,
+        "lng": 0.0,
+        "precision": "country"
+      },
+      "map_anonymous": true,
+      "can_view_profile": false,
+      "display_name": "Asunatracks user",
+      "marker_label": "Sign in to reveal",
+      "profile_private": false
+    }
+  ],
+  "count": 1,
+  "anonymous_count": 1,
+  "viewer_can_identify": false,
+  "minimum_account_age_days": 7,
+  "countries": [],
+  "similar_countries": []
+}

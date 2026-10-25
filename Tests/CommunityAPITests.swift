@@ -7,7 +7,8 @@ private final class SocialStub: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.received.append(request)
-        let data = Data((Self.reject ? "{\"error\":\"Not allowed\"}" : request.url!.path.contains("/like/") ? "{\"user_liked\":true,\"like_count\":7}" : "{\"ok\":true}").utf8)
+        let collectionResponse = request.url!.path == "/api/collections" || request.url!.path.hasSuffix("/clone") || request.url!.path == "/api/collections/8"
+        let data = Data((Self.reject ? "{\"error\":\"Not allowed\"}" : collectionResponse ? "{\"collection\":{\"id\":8,\"title\":\"My collection\"}}" : request.url!.path.contains("/like/") ? "{\"user_liked\":true,\"like_count\":7}" : "{\"ok\":true}").utf8)
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.reject ? 403 : 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
@@ -47,6 +48,27 @@ private final class SocialStub: URLProtocol, @unchecked Sendable {
         precondition(postBody["parent_id"] == nil)
         do { _ = try await api.setSocialLike(target: "unsupported", id: 1, liked: true); fatalError("Unsupported target accepted") } catch {}
         precondition(SocialStub.received.count == 4)
+        try await api.setCollectionReaction(id: 8, kind: "like", enabled: true)
+        try await api.setCollectionReaction(id: 8, kind: "like", enabled: false)
+        try await api.setCollectionReaction(id: 8, kind: "follow", enabled: true)
+        var draft = CollectionDraft(); draft.title = "My collection"; draft.collectionType = "watch_order"; draft.visibility = "private"; draft.tags = ["Adventure"]; draft.ranked = true
+        let created = try await api.saveCollection(id: nil, draft: draft)
+        let edited = try await api.saveCollection(id: 8, draft: draft)
+        let cloned = try await api.cloneCollection(id: 8)
+        precondition(created.id == 8 && edited.id == 8 && cloned.id == 8)
+        let collectionRequests = Array(SocialStub.received.dropFirst(4))
+        precondition(collectionRequests.map { $0.url!.path } == ["/api/collections/8/like", "/api/collections/8/like", "/api/collections/8/follow", "/api/collections", "/api/collections/8", "/api/collections/8/clone"])
+        let liked = try body(collectionRequests[0]), unliked = try body(collectionRequests[1])
+        precondition(liked["enabled"] as? Bool == true && unliked["enabled"] as? Bool == false)
+        let savedDraft = try body(collectionRequests[3])
+        precondition(savedDraft["collection_type"] as? String == "watch_order" && savedDraft["visibility"] as? String == "private" && savedDraft["ranked"] as? Bool == true)
+        try await api.addCollectionTitle(id: 8, mediaID: 32)
+        let addTitle = try body(SocialStub.received.last!)
+        precondition(SocialStub.received.last?.url?.path == "/api/collections/8/items" && addTitle["media_id"] as? Int == 32)
+        let count = SocialStub.received.count
+        do { try await api.setCollectionReaction(id: 8, kind: "invalid", enabled: true); fatalError("Invalid reaction accepted") } catch {}
+        do { _ = try await api.saveCollection(id: nil, draft: CollectionDraft()); fatalError("Empty title accepted") } catch {}
+        precondition(SocialStub.received.count == count)
         SocialStub.reject = true
         do { _ = try await api.setSocialLike(target: "activity", id: 19, liked: false); fatalError("Rejected write succeeded") } catch {}
         print("PASS: explicit like/unlike, server counts, comment replies, GIF attachments, post creation, and rejected writes using a local URLProtocol stub; no live mutations")

@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "name": "Sample AMV",
+      "title": "Sample AMV",
+      "display_label": "Anime - Girl - s",
+      "filename": "1779300175-d02dd65e-Anime-Girl-s.mp4",
+      "path": "Edits/1779300175-d02dd65e-Anime-Girl-s.mp4",
+      "folder": "Edits",
+      "folder_path": "Edits",
+      "folder_slug": "edits",
+      "url": "/amv-media/sample.mp4",
+      "content_type": "video/mp4",
+      "size": 2532935,
+      "updated_at": "2026-05-20T18:02:55.500787+00:00",
+      "tags": [],
+      "id": 9,
+      "owner": {
+        "id": 7,
+        "username": "sample",
+        "display_name": "Sample"
+      },
+      "like_count": 3,
+      "comment_count": 1,
+      "save_count": 0,
+      "share_count": 2,
+      "liked": false,
+      "saved": false,
+      "share_url": "/amvs?amv=9",
+      "for_you_score": 0,
+      "for_you_matches": []
+    }
+  ]
+}

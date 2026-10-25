@@ -12,7 +12,12 @@ actor APIClient {
     static let shared = APIClient()
     static let origin = URL(string: "https://asunatracks.space")!
     private let session: URLSession
-    init(configuration: URLSessionConfiguration = .default, restoreSession: Bool = true) {
+    private let clearSession: @Sendable () -> Void
+    private let persistSession: @Sendable () -> Void
+    init(configuration: URLSessionConfiguration = .default, restoreSession: Bool = true,
+         clearSession: (@Sendable () -> Void)? = nil, persistSession: (@Sendable () -> Void)? = nil) {
+        self.clearSession = clearSession ?? (restoreSession ? { SessionVault.clear() } : {})
+        self.persistSession = persistSession ?? (restoreSession ? { SessionVault.save() } : {})
         let config = configuration
         config.timeoutIntervalForRequest = 30
         config.httpCookieStorage = .shared
@@ -35,19 +40,32 @@ actor APIClient {
             let message = try? Coding.decoder.decode(APIMessage.self, from: data)
             throw ServiceError.message(message?.error ?? (response.statusCode == 401 ? "The username or password was not accepted. Check them and try again." : "AsunaTracks returned an error (\(response.statusCode)). Please try again."))
         }
-        if path == "api/me" { SessionVault.save() }
+        if path == "api/me" { persistSession() }
         do { return try Coding.decoder.decode(T.self, from: data) }
         catch { throw ServiceError.message("AsunaTracks returned an unexpected response. Please try again later.") }
+    }
+    func episodePage(mediaID: Int, page: Int) async throws -> EpisodePage {
+        try await request("api/media/anime/\(mediaID)/episodes", query: ["page": "\(page)"])
+    }
+    func voteEpisode(mediaID: Int, episode: Double, vote: Int) async throws {
+        guard mediaID > 0, episode.isFinite, episode > 0, [-1, 0, 1].contains(vote) else {
+            throw ServiceError.message("Invalid episode vote.")
+        }
+        // Locale-independent episode number, including fractional specials.
+        let number = episode.rounded() == episode && episode < Double(Int.max) ? String(Int(episode)) : String(episode)
+        let _: APIMessage = try await request("api/media/anime/\(mediaID)/episodes/\(number)/vote", method: "POST",
+            body: JSONSerialization.data(withJSONObject: ["vote": vote]))
     }
     func login(username: String, password: String) async throws -> UserResponse {
         let body = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
         let result: UserResponse = try await request("api/auth/login", method: "POST", body: body)
-        SessionVault.save()
+        persistSession()
         return result
     }
+    func clearLocalSession() { clearSession() }
     func logout() async throws {
+        defer { clearSession() }
         let _: UserResponse = try await request("api/auth/logout", method: "POST", body: Data("{}".utf8))
-        SessionVault.clear()
     }
     func save(_ media: Media, fields: TrackingFields) async throws {
         var object = try JSONSerialization.jsonObject(with: Coding.encoder.encode(fields)) as! [String: Any]

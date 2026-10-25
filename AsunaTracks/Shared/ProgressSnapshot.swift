@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct ProgressItem: Codable, Hashable, Identifiable, Sendable {
     let id: String
@@ -65,8 +66,13 @@ enum ProgressCache {
         snapshot.actionNotice = message
         write(snapshot)
     }
+    static func coverFileName(for item: ProgressItem) -> String {
+        let digest = SHA256.hash(data: Data((item.imageURL ?? "").utf8))
+            .prefix(12).map { String(format: "%02x", $0) }.joined()
+        return "cover-\(item.mediaType)-\(item.mediaID)-\(digest).data"
+    }
     static func imageFile(for item: ProgressItem) -> URL? {
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("cover-\(item.mediaType)-\(item.mediaID).data")
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent(coverFileName(for: item))
     }
     static func cacheCover(_ item: ProgressItem) async -> Data? {
         if let file = imageFile(for: item), let cached = try? Data(contentsOf: file) { return cached }

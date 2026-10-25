@@ -216,3 +216,32 @@ struct NovelCatalogPage: Decodable {
     let hasNext: Bool
     let total: Int?
 }
+
+struct EpisodePage: Decodable {
+    let items: [MediaEpisode]
+    let hasNext: Bool?
+    let total: Int?
+    let pagination: EpisodePagination?
+    var hasMore: Bool { pagination?.hasNextPage ?? hasNext ?? false }
+}
+struct EpisodePagination: Decodable { let hasNextPage: Bool? }
+struct EpisodeVotes: Decodable {
+    let up: Int?
+    let down: Int?
+    let score: Int?
+    let userVote: Int?
+    func toggling(_ direction: Int) -> Int { userVote == direction ? 0 : direction }
+}
+struct MediaEpisode: Decodable, Identifiable {
+    let id: Int
+    let episodeNumber: Double?
+    let title: String?
+    let aired: String?
+    let imageUrl: String?
+    let coverImageUrl: String?
+    let filler: Bool?
+    let recap: Bool?
+    let watchedAt: String?
+    var votes: EpisodeVotes?
+    var number: String { episodeNumber.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "?" }
+}

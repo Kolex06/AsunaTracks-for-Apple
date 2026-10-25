@@ -262,9 +262,10 @@ private struct DiscoverRailSection: Identifiable {
 struct DiscoverView: View {
     @Environment(\.accountTheme) private var theme
     @Environment(AppStore.self) private var store
-    @State private var items: [Media] = []
-    @State private var error: String?
-    @State private var loading = true
+    @State private var catalog = DiscoverCatalogFeed()
+    private var items: [Media] { catalog.media["spotlight"] ?? [] }
+    private var error: String? { catalog.errors["spotlight"] }
+    private var loading: Bool { catalog.media["spotlight"] == nil && catalog.errors["spotlight"] == nil }
     @State private var refreshID = UUID()
     private var sectionScope: String { "\(store.user?.id ?? -1):\(store.user?.showNsfw ?? false):\(refreshID)" }
     var body: some View {
@@ -276,6 +277,11 @@ struct DiscoverView: View {
                         .font(.subheadline).foregroundStyle(AsunaStyle.muted)
                 }
                 if !items.isEmpty { FeaturedShowcase(items: items) }
+                else if loading {
+                    AsunaLoadingView(title: "Loading Discover…", accent: theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 300)
+                        .background(theme.accent.opacity(0.04), in: .rect(cornerRadius: 24))
+                }
                 ScrollView(.horizontal) {
                     GlassEffectContainer(spacing: 12) {
                         HStack(spacing: 12) { shortcuts }.padding(.vertical, 4)
@@ -283,15 +289,14 @@ struct DiscoverView: View {
                 }.appRailScrollIndicators()
                 ContinueWatchingView().id(store.user?.id)
                 DiscoverForYouContent(compact: true, refreshID: refreshID)
-                if loading && items.isEmpty { AsunaLoadingView(title: "Finding your next favorite…", accent: theme.accent).frame(maxWidth: .infinity).padding() }
-                else if let error { FailureView(message: error) { Task { await load() } } }
+                if let error { FailureView(message: error) { Task { await catalog.retry("spotlight") } } }
                 else if !items.isEmpty { MediaRail(title: "In the spotlight", subtitle: "Stories worth getting lost in.", items: items) }
                 ForEach(DiscoverRailSection.sections) { section in
-                    DiscoveryRail(title: section.title, subtitle: section.subtitle, section: section.id)
+                    DiscoveryRail(title: section.title, subtitle: section.subtitle, section: section.id, feed: catalog)
                         .id("\(sectionScope):\(section.id)")
                 }
-                DiscoverCharacterRail().id("\(sectionScope):characters")
-                DiscoveryRail(title: "Recently added & updated", subtitle: "Fresh arrivals and changes in the catalog.", section: "recent")
+                DiscoverCharacterRail(feed: catalog).id("\(sectionScope):characters")
+                DiscoveryRail(title: "Recently added & updated", subtitle: "Fresh arrivals and changes in the catalog.", section: "recent", feed: catalog)
                     .id("\(sectionScope):recent")
                 NavigationLink { GenresView() } label: {
                         HStack {
@@ -312,7 +317,7 @@ struct DiscoverView: View {
                 NavigationLink { ProfileView() } label: { ProfileAvatar(user: store.user, size: 28) }.accessibilityLabel("Profile")
             }
         }
-        .task(id: sectionScope) { await load() }
+        .task(id: sectionScope) { await catalog.load(scope: sectionScope) }
         .refreshable { refreshID = UUID() }
     }
     @ViewBuilder private var shortcuts: some View {
@@ -320,17 +325,6 @@ struct DiscoverView: View {
         NavigationLink { ForYouView() } label: { Label("For you", systemImage: "sparkles").font(.subheadline.bold()).padding(.vertical, 4) }.buttonStyle(.glass)
         NavigationLink { GenresView() } label: { Label("Genres", systemImage: "square.grid.2x2").font(.subheadline.bold()).padding(.vertical, 4) }.buttonStyle(.glass)
         NavigationLink { CatalogView(title: "Manga", section: "manga") } label: { Label("Manga", systemImage: "book").font(.subheadline.bold()).padding(.vertical, 4) }.buttonStyle(.glass)
-    }
-    private func load() async {
-        let scope = sectionScope
-        loading = true; error = nil
-        defer { if scope == sectionScope { loading = false } }
-        do {
-            let page: MediaPage = try await APIClient.shared.request("api/discover/spotlight")
-            try Task.checkCancellation()
-            guard scope == sectionScope else { return }
-            items = page.items
-        } catch { if !Task.isCancelled, scope == sectionScope { self.error = error.localizedDescription } }
     }
 }
 
@@ -343,6 +337,7 @@ struct FeaturedShowcase: View {
     @State private var spinTask: Task<Void, Never>?
     @State private var wheelSettlement: Task<Void, Never>?
     @State private var suppressTapUntil = 0.0
+    @State private var openedMedia: Media?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var index: Int { min(selection, max(items.count - 1, 0)) }
@@ -361,9 +356,11 @@ struct FeaturedShowcase: View {
                             let distance = abs(offset)
                             Button {
                                 guard ProcessInfo.processInfo.systemUptime >= suppressTapUntil else { return }
-                                choose(itemIndex)
+                                stopSpin()
+                                openedMedia = item
                             } label: {
                                 Poster(media: item).frame(width: width, height: width * 1.43)
+                                    .contentShape(Rectangle())
                                     .clipShape(.rect(cornerRadius: 12))
                                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(itemIndex == index ? theme.accent : .white.opacity(0.15), lineWidth: itemIndex == index ? 2 : 1))
                             }
@@ -376,7 +373,7 @@ struct FeaturedShowcase: View {
                             .zIndex(20 - distance * 3)
                             .allowsHitTesting(distance <= 3.5)
                             .accessibilityHidden(distance > 3.5)
-                            .accessibilityLabel("Show \(item.displayTitle)")
+                            .accessibilityLabel("Open \(item.displayTitle)")
                             .accessibilityAddTraits(itemIndex == index ? .isSelected : [])
                         }
                     }
@@ -450,6 +447,9 @@ struct FeaturedShowcase: View {
             }
             .clipShape(.rect(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(theme.accent.opacity(0.22)))
+            .navigationDestination(item: $openedMedia) { selected in
+                MediaDetailView(initial: selected)
+            }
             .onDisappear {
                 stopSpin(); dragOrigin = nil; settle()
             }
@@ -534,9 +534,10 @@ struct DiscoveryRail: View {
     let title: String
     let subtitle: String
     let section: String
-    @State private var items: [Media] = []
-    @State private var error: String?
-    @State private var loading = true
+    let feed: DiscoverCatalogFeed
+    private var items: [Media] { feed.media[section] ?? [] }
+    private var error: String? { feed.errors[section] }
+    private var loading: Bool { feed.media[section] == nil && error == nil }
     @ScaledMetric(relativeTo: .subheadline) private var placeholderHeight = 450.0
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -547,20 +548,11 @@ struct DiscoveryRail: View {
                     Image(systemName: "arrow.right").frame(width: 36, height: 36)
                 }.buttonStyle(.glass).accessibilityLabel("See all \(title)")
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.secondary); Button("Retry") { Task { await load() } }.buttonStyle(.glass) }
+            if let error { Text(error).font(.caption).foregroundStyle(.secondary); Button("Retry") { Task { await feed.retry(section) } }.buttonStyle(.glass) }
             else if loading && items.isEmpty { AsunaLoadingView(accent: theme.accent).frame(maxWidth: .infinity).frame(height: placeholderHeight) }
             else if items.isEmpty { Text("No titles here yet.").foregroundStyle(.secondary) }
             else { MediaRail(title: "", subtitle: subtitle, items: items) }
-        }.task { await load() }
-    }
-    private func load() async {
-        loading = true; error = nil
-        defer { loading = false }
-        do {
-            let page: MediaPage = try await APIClient.shared.request("api/discover/section", query: ["section": section])
-            try Task.checkCancellation()
-            items = page.items
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
     }
 }
 
@@ -579,6 +571,7 @@ struct HeroView: View {
                     .clipShape(.rect(cornerRadius: 16))
                     .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.28)) }
                     .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
+                    .enlargeArtwork(path: media.imageUrl, title: media.displayTitle)
                 VStack(alignment: .leading, spacing: 12) {
                     Text(media.type?.uppercased() ?? media.mediaType.uppercased()).font(.caption.bold()).tracking(1.8).foregroundStyle(theme.accent)
                     Text(media.displayTitle).font(wide ? .largeTitle.bold() : .title2.bold()).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
@@ -622,4 +615,64 @@ extension View {
         #endif
     }
     func appCardInteraction() -> some View { modifier(DesktopCardFeedback()) }
+}
+
+/// Detail-page artwork opens a fitted original; browsing cards keep their navigation action.
+private struct ArtworkZoomModifier: ViewModifier {
+    let path: String?
+    let title: String
+    var fallbackPaths: [String] = []
+    @State private var showing = false
+    @ViewBuilder func body(content: Content) -> some View {
+        if path?.isEmpty == false || !fallbackPaths.isEmpty {
+            Button { showing = true } label: { content.contentShape(Rectangle()).accessibilityHidden(true) }
+                .buttonStyle(.plain).contentShape(Rectangle())
+                .accessibilityLabel("Enlarge cover for \(title)")
+                .help("Click to enlarge")
+                .sheet(isPresented: $showing) { ArtworkViewer(path: path, title: title, fallbackPaths: fallbackPaths) }
+        } else { content }
+    }
+}
+
+extension View {
+    func enlargeArtwork(path: String?, title: String, fallbackPaths: [String] = []) -> some View {
+        modifier(ArtworkZoomModifier(path: path, title: title, fallbackPaths: fallbackPaths))
+    }
+}
+
+private struct ArtworkViewer: View {
+    let path: String?
+    let title: String
+    let fallbackPaths: [String]
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accountTheme) private var theme
+    @State private var zoom: CGFloat = 1
+    @State private var gestureStart: CGFloat?
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Button("Done", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).buttonStyle(.glass).keyboardShortcut(.cancelAction)
+            }.padding(16).background(.regularMaterial)
+            GeometryReader { geometry in
+                ScrollView([.horizontal, .vertical]) {
+                    AsunaArtwork(path: path, accent: theme.accent, fallbackPaths: fallbackPaths, contentMode: .fit)
+                        .frame(width: max(1, geometry.size.width) * zoom, height: max(1, geometry.size.height) * zoom)
+                        .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2 }
+                        .simultaneousGesture(MagnifyGesture().onChanged { value in
+                            if gestureStart == nil { gestureStart = zoom }
+                            zoom = min(4, max(1, (gestureStart ?? 1) * value.magnification))
+                        }.onEnded { _ in gestureStart = nil })
+                }.defaultScrollAnchor(.center)
+            }.background(.black)
+            HStack(spacing: 24) {
+                Button("Zoom out", systemImage: "minus.magnifyingglass") { zoom = max(1, zoom - 0.5) }.labelStyle(.iconOnly).disabled(zoom <= 1)
+                Button { zoom = 1 } label: { Text("\(Int(zoom * 100))%").monospacedDigit().frame(minWidth: 60) }.accessibilityLabel("Reset zoom")
+                Button("Zoom in", systemImage: "plus.magnifyingglass") { zoom = min(4, zoom + 0.5) }.labelStyle(.iconOnly).disabled(zoom >= 4)
+            }.buttonStyle(.glass).padding(12).frame(maxWidth: .infinity).background(.regularMaterial)
+        }
+        #if os(macOS)
+        .frame(minWidth: 500, idealWidth: 720, minHeight: 500, idealHeight: 780)
+        #endif
+    }
 }

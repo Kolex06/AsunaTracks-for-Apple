@@ -6,7 +6,11 @@ struct UserProfileView: View {
     @Environment(\.accountTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var profile: ProfileResponse?
+    @State private var loadedScope: String?
+    private var visibleProfile: ProfileResponse? { loadedScope == requestKey ? profile : nil }
     @State private var loading = true
+    @State private var generation = UUID()
+    private var requestKey: String { "\(username):\(store.user?.id ?? -1)" }
     @State private var error: String?
     @State private var tab = "overview"
     @State private var visibleCount = 60
@@ -15,8 +19,8 @@ struct UserProfileView: View {
     @State private var showFollows = false
     @State private var wide = false
     private var own: Bool { store.user?.username.lowercased() == username.lowercased() }
-    private var user: User? { profile?.user ?? (own ? store.user : nil) }
-    private var entries: [ListEntry] { profile?.items ?? (own ? store.entries : []) }
+    private var user: User? { visibleProfile?.user ?? (own ? store.user : nil) }
+    private var entries: [ListEntry] { visibleProfile?.items ?? (own ? store.entries : []) }
     private var list: [ListEntry] { entries.filter { category == "all" || $0.media.mediaType == category } }
     var body: some View {
         ScrollView {
@@ -28,7 +32,7 @@ struct UserProfileView: View {
                     }.pickerStyle(.segmented)
                     if loading { AsunaLoadingView(title: "Loading profile…", accent: theme.accent).frame(maxWidth: .infinity, minHeight: 320) }
                     if let error { FailureView(message: error) { Task { await load() } } }
-                    if profile?.private == true {
+                    if visibleProfile?.private == true {
                         ContentUnavailableView("Private profile", systemImage: "lock", description: Text("This person keeps their list private."))
                     } else if tab == "overview" {
                         if wide {
@@ -50,18 +54,15 @@ struct UserProfileView: View {
                         }
                         if list.isEmpty { ContentUnavailableView("No titles", systemImage: "books.vertical") }
                     } else {
-                        ForEach(profile?.collections ?? []) { collection in
-                            NavigationLink { CollectionDetailView(initial: collection) } label: {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(collection.title).font(.title3.bold())
-                                    if let copy = collection.shortDescription { Text(copy).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
-                                    Text("\(collection.stats?.itemCount ?? collection.previewItems?.count ?? 0) titles").font(.caption).foregroundStyle(theme.accent)
-                                }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.glass)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 20, alignment: .top)], spacing: 20) {
+                            ForEach(visibleProfile?.collections ?? []) { collection in
+                                CollectionCard(collection: collection)
+                            }
                         }
-                        if profile?.collections?.isEmpty != false { ContentUnavailableView("No public collections", systemImage: "rectangle.stack") }
+                        if visibleProfile?.collections?.isEmpty != false { ContentUnavailableView("No public collections", systemImage: "rectangle.stack") }
                     }
                     if own {
+                        NavigationLink { NativeExploreView() } label: { Label("Explore AsunaTracks", systemImage: "square.grid.2x2") }.buttonStyle(.glass)
                         NavigationLink { AccountView() } label: { Label("Account & appearance", systemImage: "person.crop.circle.badge.gearshape") }.buttonStyle(.glass)
                     }
                     NavigationLink { CommunityView() } label: { Label("Explore the community", systemImage: "person.2") }.buttonStyle(.glass)
@@ -70,13 +71,18 @@ struct UserProfileView: View {
             }.padding(24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }.onGeometryChange(for: Bool.self) { $0.size.width >= 850 } action: { wide = $0 }
             .asunaSurface().navigationTitle(own ? "Profile" : "@\(username)")
-            .task(id: username) { await load() }
+            .task(id: requestKey) { profile = nil; showFollows = false; visibleCount = 60; await load() }
             .refreshable { await load() }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink { NativeExploreView() } label: { Image(systemName: "square.grid.2x2") }.accessibilityLabel("Explore AsunaTracks")
+                }
+            }
             .sheet(isPresented: $showFollows) {
                 NavigationStack {
                     List {
-                        Section("Followers · \(profile?.follow?.followers ?? 0)") { ForEach(profile?.follow?.followersList ?? []) { person in followRow(person) } }
-                        Section("Following · \(profile?.follow?.following ?? 0)") { ForEach(profile?.follow?.followingList ?? []) { person in followRow(person) } }
+                        Section("Followers · \(visibleProfile?.follow?.followers ?? 0)") { ForEach(visibleProfile?.follow?.followersList ?? []) { person in followRow(person) } }
+                        Section("Following · \(visibleProfile?.follow?.following ?? 0)") { ForEach(visibleProfile?.follow?.followingList ?? []) { person in followRow(person) } }
                     }.navigationTitle("Connections").toolbar { Button("Done") { showFollows = false } }
                 }.environment(store).frame(minWidth: 300, minHeight: 360)
             }
@@ -119,11 +125,11 @@ struct UserProfileView: View {
             }
             let actionLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             actionLayout {
-                if let follow = profile?.follow {
+                if let follow = visibleProfile?.follow {
                     Button("\(follow.followers ?? 0) followers · \(follow.following ?? 0) following") { showFollows = true }.buttonStyle(.glass)
                 }
                 if !own && store.user != nil {
-                    Button(profile?.follow?.isFollowing == true ? "Following" : "Follow") { Task { await toggleFollow() } }.buttonStyle(.glassProminent).disabled(followingBusy)
+                    Button(visibleProfile?.follow?.isFollowing == true ? "Following" : "Follow") { Task { await toggleFollow() } }.buttonStyle(.glassProminent).disabled(followingBusy)
                 }
             }
         }
@@ -167,28 +173,31 @@ struct UserProfileView: View {
         NavigationLink { UserProfileView(username: user.username) } label: { HStack { ProfileAvatar(user: user, size: 32); Text(user.displayName ?? user.username) } }
     }
     private func load() async {
+        let key = requestKey, token = UUID(); generation = token
         loading = true; error = nil
-        defer { loading = false }
+        defer { if generation == token && key == requestKey { loading = false } }
         do {
             if store.user == nil {
                 let result: ProfileResponse = try await APIClient.shared.request("public/api/users/\(username)")
-                try Task.checkCancellation(); profile = result
+                try Task.checkCancellation(); guard key == requestKey, generation == token else { return }; profile = result; loadedScope = key
             } else {
                 async let fullPublic: ProfileResponse = APIClient.shared.request("public/api/users/\(username)")
                 let result: ProfileResponse = try await APIClient.shared.request("api/users/\(username)", query: ["updates_limit": "20"])
                 let enriched = try? await fullPublic
                 try Task.checkCancellation()
+                guard key == requestKey, generation == token else { return }
                 profile = ProfileResponse(user: result.user, items: enriched?.private == true ? result.items : enriched?.items ?? result.items,
                     collections: result.collections, follow: result.follow, private: result.private)
+                loadedScope = key
             }
-        } catch is CancellationError {} catch { self.error = error.localizedDescription }
+        } catch is CancellationError {} catch { if key == requestKey, generation == token { self.error = error.localizedDescription } }
     }
     private func toggleFollow() async {
         guard !followingBusy else { return }
         followingBusy = true
         defer { followingBusy = false }
         do {
-            let _: MutationAcknowledgement = try await APIClient.shared.request("api/users/\(username)/follow", method: "POST", body: JSONSerialization.data(withJSONObject: ["following": !(profile?.follow?.isFollowing ?? false)]))
+            let _: MutationAcknowledgement = try await APIClient.shared.request("api/users/\(username)/follow", method: "POST", body: JSONSerialization.data(withJSONObject: ["following": !(visibleProfile?.follow?.isFollowing ?? false)]))
             await load()
         } catch { self.error = error.localizedDescription }
     }

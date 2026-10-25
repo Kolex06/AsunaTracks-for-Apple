@@ -1,17 +1,17 @@
-# v1.0.0-beta.3 — Discover and continuation across Apple devices
+# v1.0.0-beta.4 — Native API pages and Discover fixes
 
-App version 1.0, build 7 for Mac, iPhone/iPad, Apple Watch, and widgets.
+App version 1.0, build 8 across Mac, iPhone/iPad, Apple Watch and widgets.
 
-- Continue Watching now uses compact cover cards with a smaller cover, two-line title, current progress, and a direct +1 action beside the artwork. Repeated status and next-episode rows are removed; accessibility text can still expand.
-- Responsive continuation cards fit phone, tablet and Mac widths, with snapping and previous/next controls.
-- Media episode pages add title/number search, All/Unwatched filters, clearer artwork fallbacks, watched checks and a guarded next-episode action.
-- `webm-sound(...)` autoplays with sound without the extra play button; embedded videos use inline playback on iPhone/iPad.
-- Watch groups anime and reading, shows clearer cover/title rows, and offers direct +1 actions in its list.
-- Continue Reading separates manga/novels from anime; View all opens the corresponding active list.
-- Quick progress actions check fresh account/list data, reject stale taps, preserve existing tracking fields, and update widgets after confirmation.
-- For You shows the website’s personalized ranking, recommendation reasons, and genre mixes. Generic results are explicitly labeled Discover picks.
-- Discover adds upcoming, most-tracked, highest-rated, recently updated, and character rails plus genre navigation.
-- Media, character, and recommendation grids align cards to the top so different text lengths cannot shift neighboring covers.
-- Includes the earlier shared community, animated artwork, role badge, and native API page improvements on iPhone/iPad and Mac.
+- Click any cover in Discover your next favorite to open its native title page. Drag momentum, horizontal trackpad browsing and arrow controls remain available.
+- Discover loading and personalized recommendations now keep account-scoped results together; repairs a Mac startup crash during cancelled requests.
+- Collections add website artwork, adaptive cards, likes/follows, creation/settings, copying, title suggestions, collaborators, ordering, guide/private notes, and comment management through the API.
+- Covers on media, character and collection detail pages open a zoomable viewer.
+- New native Mac/iPhone/iPad destinations: messages, notifications, playback progress, Wrapped, points Store, edit history/corrections, community map and AMV discussions. Profile has an Explore shortcut on mobile.
+- Fixes a Mac crash opening AMVs by using the native AppKit video player.
+- Episode layouts and up/down voting are available in the shared media UI; Watch keeps its focused independent episode/list controls.
+- Offline logout and expired-session cleanup, account-switch guards and widget artwork/list updates are more reliable.
+- Automatic Watching Now push-client integration is included but disabled by default. Closed-app Live Activity delivery still requires backend deployment, APNs configuration and real-device verification.
 
-Mac ZIP is development-signed and not notarized. iPhone/iPad IPA and Watch ZIP require the recipient’s own Apple signing. No TestFlight invitation is included.
+Validation: all 14 optimized native suites pass, signing configuration checks pass, and Mac/iPhone/iPad builds have been checked. Cover navigation was verified on Mac and iPhone Simulator; swiping stays in Discover. This does not claim a new physical-device installation or full website parity. See NATIVE_API_COVERAGE.md and UI_REVIEW.md for scope and verification limits.
+
+Mac ZIP is development-signed and not notarized. iPhone/iPad IPA and Watch ZIP require the recipient’s own Apple signing. Device packages exclude private provisioning profiles. No TestFlight invitation is included.

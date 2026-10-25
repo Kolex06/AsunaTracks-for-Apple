@@ -48,6 +48,13 @@ rm -rf "$STAGED_APP"
 if [[ "$MODE" == --debug ]]; then lldb "$APP_BUNDLE/Contents/MacOS/$APP_NAME"; exit; fi
 open -n "$APP_BUNDLE"
 case "$MODE" in
---verify) sleep 2; pgrep -x "$APP_NAME" >/dev/null; echo "AsunaTracks is running.";;
+--verify)
+    # Startup fetches and account restoration can crash after the window first appears.
+    APP_PID="$(pgrep -nx "$APP_NAME")"
+    for CHECK in {1..20}; do
+        sleep 1
+        kill -0 "$APP_PID" 2>/dev/null || { echo "AsunaTracks exited during startup verification." >&2; exit 1; }
+    done
+    echo "AsunaTracks process stayed running for 20 seconds.";;
 --logs|--telemetry) /usr/bin/log stream --info --style compact --predicate 'process == "AsunaTracksMac"';;
 esac

@@ -1,30 +1,42 @@
 import SwiftUI
 
 /// Native site sections share cancellation, refresh, and AsunaTracks loading states.
-private struct NativeAPIContent<Payload: Decodable, Content: View>: View {
+struct NativeAPIContent<Payload: Decodable & Sendable, Content: View>: View {
     let path: String
     var query: [String: String] = [:]
-    let content: (Payload) -> Content
+    var revision = 0
+    var embedded = false
+    @ViewBuilder let content: (Payload) -> Content
     @Environment(\.accountTheme) private var theme
+    @Environment(AppStore.self) private var store
     @State private var payload: Payload?
+    @State private var payloadKey: String?
     @State private var loading = true
+    @State private var generation = UUID()
     @State private var error: String?
     private var requestID: String {
-        path + query.keys.sorted().map { "\($0)=\(query[$0] ?? "")" }.joined(separator: "&")
+        path + query.keys.sorted().map { "\($0)=\(query[$0] ?? "")" }.joined(separator: "&") + ":account:\(store.user?.id ?? -1)"
     }
-    var body: some View {
-        ScrollView {
+    private var stack: some View {
             VStack(alignment: .leading, spacing: 24) {
-                if let payload { content(payload) }
-                if loading && payload == nil {
+                if let payload, payloadKey == requestID { content(payload) }
+                if loading && (payload == nil || payloadKey != requestID) {
                     AsunaLoadingView(title: "Loading…", accent: theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
                 if let error { FailureView(message: error) { Task { await load() } } }
-            }.padding(24).frame(maxWidth: 1400).frame(maxWidth: .infinity)
+            }.padding(embedded ? 0 : 24).frame(maxWidth: 1400).frame(maxWidth: .infinity)
+    }
+    var body: some View {
+        Group {
+            if embedded { stack } else { ScrollView { stack } }
         }
         .asunaSurface()
-        .task(id: requestID) { payload = nil; await load() }
+        .task(id: requestID) {
+            payload = nil
+            do { if path == "api/messages/users" { try await Task.sleep(for: .milliseconds(300)) }; try Task.checkCancellation(); await load() } catch {}
+        }
+        .task(id: revision) { if revision != 0 { await load() } }
         .refreshable { await load() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -34,16 +46,16 @@ private struct NativeAPIContent<Payload: Decodable, Content: View>: View {
         }
     }
     private func load() async {
-        let key = requestID
+        let key = requestID, token = UUID(); generation = token
         loading = true; error = nil
-        defer { if key == requestID && !Task.isCancelled { loading = false } }
+        defer { if key == requestID && generation == token && !Task.isCancelled { loading = false } }
         do {
             let response: Payload = try await APIClient.shared.request(path, query: query)
             try Task.checkCancellation()
-            guard key == requestID else { return }
-            payload = response
+            guard key == requestID, generation == token else { return }
+            payload = response; payloadKey = key
         } catch is CancellationError {} catch {
-            if key == requestID && !Task.isCancelled { self.error = error.localizedDescription }
+            if key == requestID && generation == token && !Task.isCancelled { self.error = error.localizedDescription }
         }
     }
 }

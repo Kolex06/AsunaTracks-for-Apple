@@ -85,9 +85,6 @@ struct MediaDetailView: View {
                 if let rating = entry.rating { Label(String(format: "%.1f", rating), systemImage: "star.fill").font(.subheadline.bold()).foregroundStyle(theme.accent) }
             }
             if media.total > 0 { StatusProgress(value: Double(entry.progress ?? 0), total: Double(media.total), status: entry.status) }
-            #if os(iOS)
-            if entry.active { LiveProgressButton(entry: entry) }
-            #endif
         }.padding(18).background(StatusStyle.color(entry.status).opacity(0.06), in: .rect(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(StatusStyle.color(entry.status).opacity(0.24)))
     }
@@ -121,6 +118,7 @@ struct MediaDetailView: View {
                 HStack { Text("Characters").font(.title2.bold()); Spacer(); Button("See cast") { tab = .characters }.buttonStyle(.glass) }
                 CharacterGrid(items: Array(cast.prefix(6)))
             }
+            if store.user != nil { NavigationLink { NativeCatalogSuggestionView(target: .media(media)) } label: { Label("Suggest a correction", systemImage: "pencil") }.buttonStyle(.glass) }
             NavigationLink { CollectionsView() } label: { Label("Explore community collections", systemImage: "rectangle.stack") }.buttonStyle(.glass)
         }
     }

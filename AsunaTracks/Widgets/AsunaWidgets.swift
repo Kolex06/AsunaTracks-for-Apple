@@ -268,7 +268,7 @@ struct ContinueWidgetView: View {
                 ZStack(alignment: .leading) { Capsule().fill(accent.opacity(0.18)); Capsule().fill(accent).frame(width: proxy.size.width * fraction) }
             }.frame(height: 4).widgetAccentable() }
             if entry.mode == .list {
-                if let date = item.lastUpdated { (Text("Updated ") + Text(date, style: .relative) + Text(" ago")).font(.system(size: 9)).opacity(0.65).lineLimit(1) }
+                if let date = item.lastUpdated { Text("Updated \(Text(date, style: .relative)) ago").font(.system(size: 9)).opacity(0.65).lineLimit(1) }
                 else { Text("\(item.statusLabel) · Update time unavailable").font(.system(size: 9)).opacity(0.65).lineLimit(1) }
             }
         }
@@ -314,24 +314,17 @@ struct ContinueWidgetView: View {
 }
 
 #if os(iOS)
-struct PinnedProgressActivity: Widget {
+struct WatchingNowActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ProgressActivityAttributes.self) { context in
-            HStack(spacing: 14) {
-                activityCover(context.attributes.item).frame(width: 44, height: 64).clipShape(.rect(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("AsunaTracks").font(.caption.bold()).foregroundStyle(widgetAccent(context.attributes.item.accentRGB))
-                    Text(context.attributes.item.title).font(.headline).lineLimit(2)
-                    Text("\(context.state.progress) / \(context.state.total > 0 ? String(context.state.total) : "?") \(context.attributes.item.unit)").font(.caption).foregroundStyle(.secondary)
-                    if context.state.total > 0 { ProgressView(value: Double(min(context.state.progress, context.state.total)), total: Double(context.state.total)).tint(widgetAccent(context.attributes.item.accentRGB)) }
-                    if context.isStale { Text("Open AsunaTracks to refresh").font(.caption2).foregroundStyle(.secondary) }
-                }
-            }.padding(16).activityBackgroundTint(.black.opacity(0.85)).activitySystemActionForegroundColor(widgetAccent(context.attributes.item.accentRGB))
+            WatchingNowLockScreenContent(context: context)
+                .activityBackgroundTint(.black.opacity(0.85))
+                .activitySystemActionForegroundColor(widgetAccent(context.attributes.item.accentRGB))
                 .widgetURL(context.attributes.item.url)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { activityCover(context.attributes.item).frame(width: 34, height: 48).clipShape(.rect(cornerRadius: 5)) }
-                DynamicIslandExpandedRegion(.trailing) { Text("\(context.state.progress)/\(context.state.total > 0 ? String(context.state.total) : "?")").font(.headline.monospacedDigit()) }
+                DynamicIslandExpandedRegion(.trailing) { Text(activityProgress(context.state, unit: context.attributes.item.unit)).font(.caption.monospacedDigit()) }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(context.attributes.item.title).font(.headline).lineLimit(2)
@@ -339,15 +332,45 @@ struct PinnedProgressActivity: Widget {
                     }
                 }
             } compactLeading: { Image(systemName: context.attributes.item.mediaType == "anime" ? "play.tv.fill" : "book.fill").foregroundStyle(widgetAccent(context.attributes.item.accentRGB)) }
-            compactTrailing: { Text("\(context.state.progress)").monospacedDigit() }
+            compactTrailing: { Text(context.attributes.item.unit == "seconds" ? clock(context.state.progress) : String(context.state.progress)).monospacedDigit() }
             minimal: { Image(systemName: "books.vertical.fill").foregroundStyle(widgetAccent(context.attributes.item.accentRGB)) }
             .widgetURL(context.attributes.item.url).keylineTint(widgetAccent(context.attributes.item.accentRGB))
         }
         .supplementalActivityFamilies([.small, .medium])
     }
-    @ViewBuilder private func activityCover(_ item: ProgressItem) -> some View {
+}
+
+private func clock(_ seconds: Int) -> String { "\(max(0, seconds) / 60):" + String(format: "%02d", max(0, seconds) % 60) }
+private func activityProgress(_ state: ProgressActivityAttributes.ContentState, unit: String) -> String {
+        unit == "seconds" ? "\(clock(state.progress)) / \(clock(state.total))" : "\(state.progress) / \(state.total) \(unit)"
+    }
+@ViewBuilder private func activityCover(_ item: ProgressItem) -> some View {
         if let file = ProgressCache.imageFile(for: item), let data = try? Data(contentsOf: file), let image = widgetThumbnail(data) { Image(uiImage: UIImage(cgImage: image)).resizable().scaledToFill() }
         else { Image(systemName: "books.vertical.fill").foregroundStyle(widgetAccent(item.accentRGB)) }
+    }
+
+private struct WatchingNowLockScreenContent: View {
+    let context: ActivityViewContext<ProgressActivityAttributes>
+    @Environment(\.activityFamily) private var family
+    private var compact: Bool { family == .small }
+    var body: some View {
+        HStack(spacing: compact ? 8 : 14) {
+            activityCover(context.attributes.item)
+                .frame(width: compact ? 28 : 44, height: compact ? 42 : 64)
+                .clipShape(.rect(cornerRadius: compact ? 5 : 8))
+            VStack(alignment: .leading, spacing: compact ? 2 : 5) {
+                Text(context.attributes.item.unit == "seconds" ? (context.isStale ? "Status unavailable" : context.state.status == "paused" ? "Paused" : "Watching now") : "AsunaTracks")
+                    .font(.caption2.bold()).foregroundStyle(widgetAccent(context.attributes.item.accentRGB))
+                Text(context.attributes.item.title).font(compact ? .caption.bold() : .headline).lineLimit(compact ? 1 : 2)
+                if !compact {
+                    if let episode = context.state.episode { Text("Episode \(episode.formatted(.number.precision(.fractionLength(0...1))))").font(.caption.bold()) }
+                    if let title = context.state.episodeTitle, !title.isEmpty { Text(title).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
+                }
+                Text(activityProgress(context.state, unit: context.attributes.item.unit)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                if !compact, context.state.total > 0 { ProgressView(value: Double(min(context.state.progress, context.state.total)), total: Double(context.state.total)).tint(widgetAccent(context.attributes.item.accentRGB)) }
+                if !compact, context.isStale { Text("Open AsunaTracks to refresh").font(.caption2).foregroundStyle(.secondary) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(compact ? 8 : 16)
     }
 }
 #endif
@@ -357,7 +380,7 @@ struct PinnedProgressActivity: Widget {
         ContinueWidget(mode: .upcoming)
         ContinueWidget(mode: .list)
         #if os(iOS)
-        PinnedProgressActivity()
+        WatchingNowActivity()
         #endif
     }
 }
