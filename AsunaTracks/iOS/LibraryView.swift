@@ -70,30 +70,7 @@ struct LibraryView: View {
                         if filtered.isEmpty {
                             ContentUnavailableView("No titles here", systemImage: "books.vertical", description: Text("Try another filter, or add titles from Browse."))
                         }
-                        ForEach(filtered) { entry in
-                            HStack(spacing: 14) {
-                                NavigationLink { MediaDetailView(initial: entry.media) } label: {
-                                    HStack(spacing: 14) {
-                                        Poster(media: entry.media).frame(width: 66, height: 96).clipShape(.rect(cornerRadius: 12))
-                                        VStack(alignment: .leading, spacing: 7) {
-                                            Text(entry.media.displayTitle).font(.headline).lineLimit(2)
-                                            StatusBadge(status: entry.status)
-                                            Text("\(entry.progress ?? 0) / \(entry.media.total > 0 ? String(entry.media.total) : "?") \(entry.media.unit)").font(.caption).foregroundStyle(.secondary)
-                                            if entry.media.total > 0 { StatusProgress(value: Double(min(entry.progress ?? 0, entry.media.total)), total: Double(entry.media.total), status: entry.status) }
-                                            if let rating = entry.rating { Text(String(format: "Your score %.1f / 10", rating)).font(.caption2).foregroundStyle(.secondary) }
-                                        }.frame(maxWidth: .infinity, alignment: .leading)
-                                    }.contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                                if entry.canAdvance {
-                                    Button { Task { do { try await store.advance(entry) } catch { store.message = error.localizedDescription } } } label: {
-                                        Group { if store.busyIDs.contains(entry.id) { AsunaLoadingView(title: "Updating…", accent: theme.accent, compact: true) } else { Image(systemName: "plus") } }.frame(width: 44, height: 44)
-                                    }.buttonStyle(.glass).disabled(store.busyIDs.contains(entry.id))
-                                        .accessibilityLabel("Log next \(entry.media.mediaType == "manga" ? "chapter" : "episode") of \(entry.media.displayTitle)")
-                                }
-                            }.padding(14).background(theme.accent.opacity(0.05), in: .rect(cornerRadius: 20))
-                                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(StatusStyle.color(entry.status).opacity(0.4)))
-                                .appCardInteraction()
-                        }
+                        ForEach(filtered) { entry in LibraryEntryRow(entry: entry) }
                     }.padding(20).frame(maxWidth: 1100).frame(maxWidth: .infinity)
                 }
                 .searchable(text: $query, prompt: "Filter your list")
@@ -106,6 +83,92 @@ struct LibraryView: View {
                 } }
             }
         }.asunaSurface().navigationTitle("My List")
+    }
+}
+
+
+/// List rows resolve release metadata without making the entire library wait.
+private struct LibraryEntryRow: View {
+    let entry: ListEntry
+    @Environment(AppStore.self) private var store
+    @Environment(\.accountTheme) private var theme
+    @State private var releaseDetails: Media?
+    @State private var checking = false
+    @State private var releaseFailed = false
+    private var resolved: ListEntry {
+        var value = entry
+        value.media = entry.media.resolvingEpisodeRelease(with: releaseDetails)
+        return value
+    }
+    private var canLog: Bool { !resolved.media.needsEpisodeReleaseCheck && resolved.canAdvance }
+    private var busy: Bool { store.busyIDs.contains(entry.id) }
+    private var unit: String { entry.media.mediaType == "anime" ? "episode" : "chapter" }
+    var body: some View {
+        HStack(spacing: 14) {
+            NavigationLink { MediaDetailView(initial: resolved.media) } label: {
+                HStack(spacing: 14) {
+                    Poster(media: entry.media).frame(width: 66, height: 96).clipShape(.rect(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(entry.media.displayTitle).font(.headline).lineLimit(2)
+                        StatusBadge(status: entry.status)
+                        NextEpisodeText(media: resolved.media)
+                        Text("\(entry.progress ?? 0) / \(entry.media.total > 0 ? String(entry.media.total) : "?") \(entry.media.unit)").font(.caption).foregroundStyle(.secondary)
+                        if entry.media.total > 0 { StatusProgress(value: Double(min(entry.progress ?? 0, entry.media.total)), total: Double(entry.media.total), status: entry.status) }
+                        if let rating = entry.rating { Text(String(format: "Your score %.1f / 10", rating)).font(.caption2).foregroundStyle(.secondary) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if entry.active && (entry.canAdvance || entry.waitingForEpisode || entry.media.needsEpisodeReleaseCheck) { progressAction }
+        }.padding(14).background(theme.accent.opacity(0.05), in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(StatusStyle.color(entry.status).opacity(0.4)))
+            .appCardInteraction()
+            .task(id: "\(entry.id):\(entry.progress ?? 0):\(store.user?.id ?? -1):\(store.loadingList)") {
+                guard !store.loadingList else { return }
+                await checkRelease()
+            }
+    }
+    private var progressAction: some View {
+        VStack(spacing: 5) {
+            Button {
+                Task { if releaseFailed { await checkRelease() } else { await advance() } }
+            } label: {
+                Group {
+                    if busy || checking { AsunaLoadingView(title: "", accent: theme.accent, compact: true) }
+                    else { Image(systemName: releaseFailed ? "arrow.clockwise" : canLog ? "plus" : "clock") }
+                }.frame(width: 44, height: 44)
+            }.buttonStyle(.glass).disabled(busy || checking || (!canLog && !releaseFailed))
+                .accessibilityLabel(releaseFailed ? "Retry release check for \(entry.media.displayTitle)" : canLog ? "Log next \(unit) of \(entry.media.displayTitle)" : "Next episode not available for \(entry.media.displayTitle)")
+                .help(canLog ? "Log next \(unit)" : "Waiting for a released episode")
+            if checking || releaseFailed || !canLog {
+                Text(checking ? "Checking" : releaseFailed ? "Retry" : "Waiting")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }.frame(minWidth: 44)
+    }
+    private func checkRelease() async {
+        guard entry.media.needsEpisodeReleaseCheck || (entry.media.showsNextEpisode && entry.media.nextEpisodeAt == nil) else { return }
+        checking = true; releaseFailed = false
+        defer { checking = false }
+        do {
+            let detail: DetailResponse = try await APIClient.shared.request("public/api/anime/\(entry.media.id)")
+            try Task.checkCancellation()
+            releaseDetails = detail.media
+        } catch {
+            if !Task.isCancelled { releaseFailed = true }
+        }
+    }
+    private func advance() async {
+        guard let accountID = store.user?.id, canLog, !busy else { return }
+        store.busyIDs.insert(entry.id)
+        defer { store.busyIDs.remove(entry.id) }
+        do {
+            let result = try await ContinueProgressClient().advance(resolved, accountID: accountID, accountStillCurrent: { store.user?.id == accountID })
+            guard store.user?.id == accountID else { return }
+            await store.applyList(result.list, accountID: accountID)
+            if result.list.items.first(where: { $0.id == entry.id })?.progress == entry.progress { store.message = result.message }
+        } catch {
+            if store.user?.id == accountID { store.message = error.localizedDescription }
+        }
     }
 }
 

@@ -33,10 +33,28 @@ actor APIClient {
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        let (data, response) = try await session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request) }
+        catch let error as URLError {
+            if error.code == .cancelled { throw CancellationError() }
+            let message: String
+            switch error.code {
+            case .timedOut: message = "asunatracks.space is taking too long to respond. Please try again."
+            case .notConnectedToInternet: message = "You’re offline. Reconnect to load AsunaTracks."
+            case .networkConnectionLost: message = "The connection to asunatracks.space was interrupted. Please try again."
+            default: message = "Couldn’t connect to asunatracks.space. Please try again."
+            }
+            throw ServiceError.message(message)
+        }
         guard let response = response as? HTTPURLResponse else { throw ServiceError.message("The server did not respond. Please try again.") }
         guard (200..<300).contains(response.statusCode) else {
             if response.statusCode == 401 && path != "api/auth/login" { throw ServiceError.authenticationRequired }
+            // Upstream failures can contain internal host/IP/port tracebacks.
+            // Keep validation messages, but never present server infrastructure as an app URL.
+            if response.statusCode >= 500 {
+                throw ServiceError.message("asunatracks.space is temporarily unable to load this content (\(response.statusCode)). Please try again.")
+            }
             let message = try? Coding.decoder.decode(APIMessage.self, from: data)
             throw ServiceError.message(message?.error ?? (response.statusCode == 401 ? "The username or password was not accepted. Check them and try again." : "AsunaTracks returned an error (\(response.statusCode)). Please try again."))
         }
@@ -76,6 +94,12 @@ actor APIClient {
     func advance(_ entry: ListEntry) async throws {
         guard entry.canAdvance else { return }
         if entry.media.mediaType == "anime" {
+            if entry.media.needsEpisodeReleaseCheck {
+                let detail: DetailResponse = try await request("public/api/anime/\(entry.media.id)")
+                guard let available = detail.media.availableEpisodeCount, max(0, entry.progress ?? 0) < available else {
+                    throw ServiceError.message("The next episode isn’t available yet. Refresh your list when it releases.")
+                }
+            }
             let _: DetailResponse = try await request("api/media/anime/\(entry.media.id)/episodes/\((entry.progress ?? 0) + 1)/watched", method: "POST", body: Data("{}".utf8))
         } else {
             let next = (entry.progress ?? 0) + 1

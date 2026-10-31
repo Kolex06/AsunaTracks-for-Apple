@@ -6,9 +6,9 @@ Native apps for **iPhone, iPad, Apple Watch, and Mac**, connected to your existi
 
 | Device | Download | Installation |
 | --- | --- | --- |
-| Mac | [Mac app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-macOS.zip) | Unzip and move into Applications. Development-signed; not notarized. |
-| iPhone and iPad | [Universal unsigned IPA](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-iPhone-iPad-unsigned.ipa) | Requires your own Apple signing. Includes the companion Watch app. |
-| Apple Watch | [Unsigned Watch app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.4/AsunaTracks-Apple-Watch-unsigned.zip) | Requires developer signing and installation, normally through Xcode. |
+| Mac | [Mac app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.5/AsunaTracks-macOS.zip) | Unzip and move into Applications. Development-signed; not notarized. |
+| iPhone and iPad | [Universal unsigned IPA](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.5/AsunaTracks-iPhone-iPad-unsigned.ipa) | Requires your own Apple signing. Includes the companion Watch app. |
+| Apple Watch | [Unsigned Watch app ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/releases/download/v1.0.0-beta.5/AsunaTracks-Apple-Watch-unsigned.zip) | Requires developer signing and installation, normally through Xcode. |
 | Source | [Source ZIP](https://github.com/Kolex06/AsunaTracks-for-Apple/archive/refs/heads/main.zip) | Open the Xcode project to build for any supported device. |
 
 **[Installation guide](INSTALL.md) · [All releases](https://github.com/Kolex06/AsunaTracks-for-Apple/releases)**
@@ -53,7 +53,7 @@ Use `python3 script/configure_signing.py --team YOURTEAMID --bundle-id your.uniq
 
 On the configured development Mac, `./script/build_and_run.sh --verify` builds, installs, and opens one copy at `~/Applications/AsunaTracks.app`, unregistering temporary build copies. Debug/log flags are available. `Package.swift` offers a source-only Mac build without widgets.
 
-`./script/package_release.sh 1.0.0-beta.4` prepares every platform's downloads, the installation guide, and SHA-256 checksums under `dist/1.0.0-beta.4`. Portable device packages exclude private provisioning profiles. The Mac package uses development signing and is not notarized.
+`./script/package_release.sh 1.0.0-beta.5` prepares every platform's downloads, the installation guide, and SHA-256 checksums under `dist/1.0.0-beta.5`. Portable device packages exclude private provisioning profiles. The Mac package uses development signing and is not notarized.
 
 ## Verification and limits
 
@@ -76,8 +76,10 @@ swiftc -module-cache-path /tmp/asuna-test-cache AsunaTracks/Shared/Models.swift 
 /tmp/asuna-recommendation-tests Tests/Fixtures/discover-recommendations.json
 ```
 
-### Build 8 updates
+### Build 9 updates
 
-Beta 4 includes the same shared media/character grid alignment, Continue Watching/Reading, and personalized For You implementations on iPhone, iPad, and Mac. Continue cards show covers, actual progress, next episode/chapter, remaining count, and a guarded +1 action. Cards adapt to each window width and support snapping and previous/next navigation. Watch uses its own compact continuation list with direct +1 actions and independent API access.
+Beta 5 includes the same shared media/character grid alignment, Continue Watching/Reading, and personalized For You implementations on iPhone, iPad, and Mac. Continue cards show covers, actual progress, next episode/chapter, remaining count, and a guarded +1 action. Cards adapt to each window width and support snapping and previous/next navigation. Watch uses its own compact continuation list with direct +1 actions and independent API access.
+
+Beta 5 adds inline anime trailers, distinct episode layouts, enlarged pictures with image copying, release-aware progress controls, local next-episode dates/countdowns, and larger character portraits with About beside them on wide screens. Discover request scheduling and connection error messages are improved.
 
 Every release includes `BUILD_MANIFEST.json` with the app/widget bundle versions and supported device families. Packaging rejects mixed versions, missing widgets, private provisioning profiles, and an IPA that does not support both iPhone and iPad.

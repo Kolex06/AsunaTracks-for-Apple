@@ -33,7 +33,7 @@ private actor FakeAPI: WidgetProgressServing {
 }
 @main struct WidgetProgressActionTests {
     static func main() async throws {
-        let media = try Coding.decoder.decode(Media.self, from: Data(#"{"id":32,"media_type":"anime","title":"Sample","episodes":25}"#.utf8))
+        let media = try Coding.decoder.decode(Media.self, from: Data(#"{"id":32,"media_type":"anime","title":"Sample","episodes":25,"status":"Finished Airing"}"#.utf8))
         let entry = ListEntry(media: media, status: "watching", progress: 3)
         let state = MemoryState(), api = FakeAPI(entry: entry)
         let action = WidgetProgressAction(state: state)
@@ -49,6 +49,11 @@ private actor FakeAPI: WidgetProgressServing {
             let blockedWrites = await blocked.writes
             precondition(blockedWrites == 0)
         }
+        let airing = try Coding.decoder.decode(Media.self, from: Data(#"{"id":32,"media_type":"anime","title":"Airing","episodes":0,"status":"Currently Airing","released_episodes":4}"#.utf8))
+        let caughtUp = FakeAPI(entry: ListEntry(media: airing, status: "watching", progress: 4))
+        await action.advance(mediaID: 32, expectedProgress: 4, username: "widget-test", api: caughtUp)
+        let unreleasedWrites = await caughtUp.writes
+        precondition(unreleasedWrites == 0, "Widget must not log episode 5 when only 4 are out, even with an unknown total")
         let wrongAccount = FakeAPI(entry: entry, owner: "another-account")
         await action.advance(mediaID: 32, expectedProgress: 3, username: "widget-test", api: wrongAccount)
         let wrongWrites = await wrongAccount.writes

@@ -14,6 +14,7 @@ watch = ['AsunaTracks/Watch/WatchStore.swift', publisher]
 recommendations = ['AsunaTracks/iOS/RecommendationFeed.swift']
 suites = {
     'ModelContract': ([], ['Tests/Fixtures']),
+    'APITransport': ([], []),
     'NativeFeatures': (['AsunaTracks/Shared/ProfileBio.swift', 'AsunaTracks/Shared/ProgressPublisher.swift'], []),
     'NativeServices': (['AsunaTracks/iOS/CommunityAPI.swift', 'AsunaTracks/iOS/NativeServices.swift'], []),
     'CommunityAPI': (['AsunaTracks/iOS/CommunityAPI.swift'], []),

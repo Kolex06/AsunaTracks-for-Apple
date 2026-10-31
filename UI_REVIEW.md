@@ -141,3 +141,58 @@ Collection tools runtime: loaded the signed-in owner’s seven-title watch-order
 - FeaturedShowcase cover buttons now open the clicked title’s native media page, including side covers, with an explicit poster hit area and Open accessibility labels. Existing arrows, drag/trackpad browsing and drag-tap suppression remain in place.
 - Mac and iPhone/iPad Release builds pass; Mac installed locally. Verified direct cover navigation to the matching Ghost in the Shell media detail on Mac and iPhone Simulator. No physical-device installation or publication.
 - Touch regression check: swiping posters stayed on Discover and settled on Fullmetal Alchemist: Brotherhood (5/9), without opening a detail page. Temporary preview closed and helper stopped.
+
+## 25 October — Loading follow-up (local, unpublished)
+
+Shared API errors now preserve cancellation and show domain-based timeout/offline/connection messages; 5xx errors no longer surface upstream tracebacks. Discover uses two dynamically refilled request slots rather than fixed worker buckets, so an available slot can load later sections while Season waits. All 15 optimized suites pass; current public JSON contracts decoded successfully. Signed Mac and iPhone builds pass. Installed/opened the physical iPhone update and installed the Mac update with a 20-second startup check.
+
+Mac UI inspection during the live backend outage showed the new `asunatracks.space is taking too long to respond` messages and independent remaining loaders. This verifies presentation of failures, not an end-to-end speed improvement: the server was still timing out. The authorized backend chat reports PostgreSQL connection-limit saturation and raw database errors; backend remediation remains local/unpublished until separately authorized for deployment.
+
+Final Discover follow-up: same-account refreshes preserve loaded rail cards, including after a failed refresh; account changes still clear them. Updated optimized DiscoverLoading regression passes. Final signed iPhone and Mac builds pass and both local updates were installed/opened. No new public package or backend deployment was made. Backend investigation identified a historical visitor-table scan plus database connection saturation; production speed remains unverified until that separate backend fix is rolled out.
+
+After the authorized backend rollout, independent public checks returned valid 200 JSON: Spotlight 0.51s, Tracked 0.28s, Season 0.23s, Characters 0.25s. Relaunched the physical iPhone app. Fresh Mac launch visibly populated the hero, Continue watching, personalized For You, season/upcoming rails, Most tracked cards and popular characters, replacing the prior timeout states. These are spot checks; sustained-load testing is not claimed. Final all-15 regression rerun passed.
+
+
+## 25 October — Episode layouts, trailers, and copying artwork (local, unpublished)
+
+- Episode Grid uses adaptive picture cards; Detailed list uses full-width image/title/date/vote rows. Number list places compact numbered tiles left to right, wrapping with available width; each opens episode details and voting. Runtime checked all three on Mac without changing votes or progress.
+- Episode pictures in cards, rows, and number-detail sheets open the shared fitted/zoomable artwork viewer. The same viewer serves anime, manga, novel, character, collection, and gallery artwork. Added Copy image button and image context menu; the clipboard receives original image data plus a native bitmap fallback, not only a URL. Mac cover and episode-image copy actions visibly returned “Image copied”.
+- Anime Overview now decodes and displays the API trailer, including raw fallback and older URL-shaped trailer fields. Verified Sword Art Online's actual trailer played inline on Mac (playhead advanced to 14 seconds); leaving Overview removed the player. Trailer URLs are limited to recognized YouTube hosts and validated video IDs.
+- Shared-model regressions cover trailer objects, raw fallback, legacy URL/empty strings, round trips, and untrusted hosts. The native run passed 14 suites; DiscoverLoading failed its timing-sensitive first run during concurrent builds and passed its isolated rerun. Signed physical iPhone build and signature verification passed; update installed, but the device was locked when launch was attempted.
+
+Final verification (26 October): universal Mac Release installed and remained running for 20 seconds; iPhone/iPad Simulator Release passed. On iPhone 17e Simulator, confirmed two-column episode picture cards, tap-to-enlarge episode 11, a fitting two-line viewer title with Copy image/Done controls, and visible “Image copied” confirmation. Cover viewer layout also inspected on the phone. No publication.
+
+
+## 26 October — Continue watching release limits (local, unpublished)
+
+Continue watching now disables the episode action at the confirmed released count and shows Waiting for release. Announced episode totals no longer imply that unaired episodes are available. Visible cards resolve missing list release metadata through the public title API; the quick-action service rechecks fresh list/detail data before saving. Shared API advance also validates missing release data, protecting Watch/widget writes without assuming missing metadata means every episode is out. Widget snapshots retain known availability limits. Manga chapter behavior is preserved.
+
+Five final optimized suites passed: ContinueWatching, WidgetProgressAction, WatchStore, ModelContract, NativeFeatures. Tests cover released/unreleased counts, unknown totals, future titles, missing metadata, stale cards, detail fallback allowing released episodes, and direct transport refusing unaired episodes; no live progress writes. Final signed iPhone/iPad + companion build and universal Mac Release passed. Mac update installed and passed its 20-second startup check. Runtime Mac inspection showed The Ramparts of Ice Season 2 at episode 4 with its next action disabled, while Hyouka episode 7 and Pokémon episode 125 remained enabled. The physical iPhone update installed and launched successfully. No physical iPad/Watch installation or GitHub publication.
+
+
+## 28 October — My List release controls (local, unpublished)
+
+Library rows now resolve missing release metadata from the title API, disable the quick-action button with a clock/Waiting state when caught up, and offer retry after a failed release lookup. The list uses ContinueProgressClient to recheck fresh account/list/release data before saving. Known server release counts take precedence over a row's older local lookup; manga/novel chapter actions retain their existing limits.
+
+ContinueWatching optimized regression passed again. The Mac update was built/installed on 27 October and passed its startup check; fresh runtime inspection on 28 October confirmed The Ramparts of Ice Season 2 at progress 4 has a disabled clock and Waiting, while Hyouka and Pokémon retain enabled next-episode actions. No live progress was changed. Physical iPhone signing retry failed with No Accounts and missing profiles for app, Watch, and widgets. No iPhone installation or publication is claimed for this My List follow-up.
+
+Final My List follow-up: unsigned iPhone/iPad Release build (including companion targets) passed on 28 October. The signed-device retry still reports No Accounts/missing provisioning profiles, so this My List update was not installed on the physical iPhone. Mac behavior and the fresh-list/release regression were verified as above.
+
+
+## 28 October — Website-style next-episode date/time (local, unpublished)
+
+Matched the website's Continue Watching/My Day behavior confirmed in the site chat: 24+ hours shows release date and device-local time; under 24 hours shows hours/minutes, refreshed each minute. Added optional next_episode/next_episode_at decoding and a shared deterministic formatter. Missing dates say Date not announced; elapsed timestamps say Awaiting release confirmation, without changing release authorization. Completed anime and manga/novels do not show an anime next-episode note. Continue cards reserve equal space for this note. My List rows share their existing detail lookup for release counts and next-episode metadata; no duplicate per-row request was added.
+
+Three optimized suites passed (ContinueWatching, ModelContract, WidgetSchedule), including the exact 24-hour boundary, hours/minutes, under-one-minute and elapsed states, UTC offset parsing, Oslo post-DST time, Tokyo's next local calendar day, legacy payloads, merging and release-write protection. Universal Mac Release installed and passed its 20-second startup check; unsigned iPhone/iPad Release including companion targets passed. Runtime verified The Ramparts of Ice Season 2 episode 5 at 29 Oct 16:30 in Continue watching, My List, and media detail, matching the live API's 2026-10-29T15:30:00+00:00 instant. Pokémon's next episode/date also appeared, while Hyouka had no next-release label. No live progress mutation. iPhone installation remains blocked by the previously verified missing Xcode account/profiles; no new phone installation or publication.
+
+### 2026-10-31 — Character introduction layout
+- Enlarged character portraits from 112 × 164 points to up to 300 × 450 on wide layouts. Name, aliases, and About now share the adjacent column; correction/gallery actions follow the description.
+- Available content widths below 620 points stack a centered portrait (up to 220 points wide) above the information. Artwork enlargement/copy behavior is preserved.
+- Mac Release and unsigned generic iOS Release builds passed, including companion targets. Initial sandbox builds failed because Swift macro compiler services were restricted; rerunning outside the sandbox passed.
+- Updated the installed Mac app and visually checked Yang, Talia: large portrait, About beside it below the name, and actions below the biography. Compact layout was build-checked, not physically verified on iPhone/iPad. No GitHub publication.
+
+### 2026-10-31 — Beta 5 release preparation
+- Version advanced consistently to app version 1.0, build 9 for all app/widget targets.
+- GitHub Beta 5 packages Mac, universal iPhone/iPad, and Watch downloads. Device archives are unsigned and require recipient signing; the Mac app is development-signed, not notarized.
+- Publication is explicitly authorized by the user. Earlier per-feature notes describe the state at their original dates.
+- All 15 optimized native regression suites passed for Beta 5.

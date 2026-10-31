@@ -54,8 +54,8 @@ struct ContinueWatchingView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(entries) { entry in
-                            ContinueWatchingCard(entry: entry, busy: store.busyIDs.contains(entry.id), blocked: blocked.contains(entry.id), notice: notices[entry.id]) {
-                                Task { await advance(entry) }
+                            ContinueWatchingCard(entry: entry, busy: store.busyIDs.contains(entry.id), blocked: blocked.contains(entry.id), notice: notices[entry.id]) { resolved in
+                                Task { await advance(resolved) }
                             }.frame(width: cardWidth).id(entry.id)
                         }
                     }.scrollTargetLayout().padding(.vertical, 3)
@@ -118,7 +118,14 @@ private struct ContinueWatchingCard: View {
     let busy: Bool
     let blocked: Bool
     let notice: String?
-    let advance: () -> Void
+    let advance: (ListEntry) -> Void
+    @State private var releaseDetails: Media?
+    private var releaseEntry: ListEntry {
+        var result = entry
+        result.media = entry.media.resolvingEpisodeRelease(with: releaseDetails)
+        return result
+    }
+    private var canLogEpisode: Bool { !releaseEntry.media.needsEpisodeReleaseCheck && releaseEntry.canAdvance }
     private var progress: Int { ContinueQueue.progress(entry) }
     private var unit: String { entry.media.mediaType == "anime" ? "episode" : "chapter" }
     var body: some View {
@@ -134,6 +141,7 @@ private struct ContinueWatchingCard: View {
                         .lineLimit(typeSize.isAccessibilitySize ? 5 : 2, reservesSpace: true)
                         .foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.plain)
+                NextEpisodeText(media: releaseEntry.media, reserveSpace: true)
                 Text("\(unit.capitalized) \(progress)\(entry.media.total > 0 ? " / \(entry.media.total)" : " logged")")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 if let fraction = ContinueQueue.fraction(entry) {
@@ -141,13 +149,13 @@ private struct ContinueWatchingCard: View {
                         .frame(height: 4)
                         .accessibilityLabel("\(progress) of \(entry.media.total) \(entry.media.unit) logged")
                 } else { Color.clear.frame(height: 4).accessibilityHidden(true) }
-                Button(action: advance) {
+                Button { advance(releaseEntry) } label: {
                     Group {
                         if busy { AsunaLoadingView(title: "Saving…", accent: theme.accent, compact: true) }
-                        else { Label(blocked ? "Refresh list" : entry.canAdvance ? "+1 \(unit)" : "Up to date", systemImage: entry.canAdvance ? "checkmark" : "checkmark.circle.fill") }
+                        else { Label(blocked ? "Refresh list" : canLogEpisode ? "+1 \(unit)" : (releaseEntry.waitingForEpisode || releaseEntry.media.needsEpisodeReleaseCheck) ? "Waiting for release" : "Up to date", systemImage: canLogEpisode ? "checkmark" : "checkmark.circle.fill") }
                     }.font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 30)
-                }.buttonStyle(.glass).disabled(busy || blocked || !entry.canAdvance)
-                    .accessibilityLabel(entry.canAdvance ? "Mark \(unit) \(progress + 1) \(entry.media.mediaType == "anime" ? "watched" : "read") for \(entry.media.displayTitle)" : "All \(entry.media.unit) logged for \(entry.media.displayTitle)")
+                }.buttonStyle(.glass).disabled(busy || blocked || !canLogEpisode)
+                    .accessibilityLabel(canLogEpisode ? "Mark \(unit) \(progress + 1) \(entry.media.mediaType == "anime" ? "watched" : "read") for \(entry.media.displayTitle)" : (releaseEntry.waitingForEpisode || releaseEntry.media.needsEpisodeReleaseCheck) ? "Next episode not available for \(entry.media.displayTitle)" : "All \(entry.media.unit) logged for \(entry.media.displayTitle)")
                 if let notice {
                     Text(notice).font(.caption2).foregroundStyle(theme.accent).fixedSize(horizontal: false, vertical: true)
                 }
@@ -155,5 +163,28 @@ private struct ContinueWatchingCard: View {
         }.padding(12)
             .background(scheme == .dark ? AsunaStyle.panel : .white, in: .rect(cornerRadius: 18))
             .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(StatusStyle.color(entry.status).opacity(0.25)) }
+            .task(id: "\(entry.id):\(entry.progress ?? 0)") {
+                guard entry.media.needsEpisodeReleaseCheck || (entry.media.showsNextEpisode && entry.media.nextEpisodeAt == nil) else { return }
+                do {
+                    let detail: DetailResponse = try await APIClient.shared.request("public/api/anime/\(entry.media.id)")
+                    guard !Task.isCancelled else { return }
+                    releaseDetails = detail.media
+                } catch { /* Keep unconfirmed episodes disabled; recheck when the card reappears. */ }
+            }
+    }
+}
+
+struct NextEpisodeText: View {
+    let media: Media
+    var reserveSpace = false
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            if media.showsNextEpisode {
+                Text(EpisodeReleaseTime.label(episode: media.nextEpisode, timestamp: media.nextEpisodeAt, now: context.date))
+                    .lineLimit(2, reservesSpace: reserveSpace).fixedSize(horizontal: false, vertical: true)
+            } else if reserveSpace {
+                Text(" ").lineLimit(2, reservesSpace: true).hidden().accessibilityHidden(true)
+            }
+        }.font(.caption2).foregroundStyle(.secondary)
     }
 }

@@ -1,17 +1,14 @@
-# v1.0.0-beta.4 — Native API pages and Discover fixes
+# v1.0.0-beta.5 — Media, character and progress improvements
 
-App version 1.0, build 8 across Mac, iPhone/iPad, Apple Watch and widgets.
+App version 1.0, build 9 across Mac, iPhone/iPad, Apple Watch and widgets.
 
-- Click any cover in Discover your next favorite to open its native title page. Drag momentum, horizontal trackpad browsing and arrow controls remain available.
-- Discover loading and personalized recommendations now keep account-scoped results together; repairs a Mac startup crash during cancelled requests.
-- Collections add website artwork, adaptive cards, likes/follows, creation/settings, copying, title suggestions, collaborators, ordering, guide/private notes, and comment management through the API.
-- Covers on media, character and collection detail pages open a zoomable viewer.
-- New native Mac/iPhone/iPad destinations: messages, notifications, playback progress, Wrapped, points Store, edit history/corrections, community map and AMV discussions. Profile has an Explore shortcut on mobile.
-- Fixes a Mac crash opening AMVs by using the native AppKit video player.
-- Episode layouts and up/down voting are available in the shared media UI; Watch keeps its focused independent episode/list controls.
-- Offline logout and expired-session cleanup, account-switch guards and widget artwork/list updates are more reliable.
-- Automatic Watching Now push-client integration is included but disabled by default. Closed-app Live Activity delivery still requires backend deployment, APNs configuration and real-device verification.
+- Larger character portraits, with About beside the picture under the name on wide screens and a stacked layout on compact screens.
+- Inline anime trailers and distinct Grid, Detailed and horizontal wrapping Number episode layouts.
+- Episode pictures and media/character covers open a zoomable viewer with Copy Image.
+- Continue watching and My List check episode availability before advancing. Shared API checks also protect Watch and widget progress actions.
+- Next-episode release notes show local date/time at least 24 hours ahead, then an automatically refreshed hours/minutes countdown. Missing dates and pending release confirmation have explicit states.
+- Discover uses a bounded, dynamically refilled request queue and retains same-account content while refreshing. Connection/server errors use readable messages without exposing upstream IP/port diagnostics.
 
-Validation: all 14 optimized native suites pass, signing configuration checks pass, and Mac/iPhone/iPad builds have been checked. Cover navigation was verified on Mac and iPhone Simulator; swiping stays in Discover. This does not claim a new physical-device installation or full website parity. See NATIVE_API_COVERAGE.md and UI_REVIEW.md for scope and verification limits.
+Validation: all 15 optimized native regression suites pass. Mac and unsigned iPhone/iPad builds pass, including companion Watch/widget targets. The character layout was visually checked in the installed Mac app. See UI_REVIEW.md for per-feature checks and physical-device limitations. This release does not claim full website parity or a newly verified physical Watch installation.
 
-Mac ZIP is development-signed and not notarized. iPhone/iPad IPA and Watch ZIP require the recipient’s own Apple signing. Device packages exclude private provisioning profiles. No TestFlight invitation is included.
+Mac ZIP is development-signed and not notarized. The universal iPhone/iPad IPA and Watch ZIP require your own Apple signing; they are not tap-to-install packages. No TestFlight invitation is included. Private provisioning profiles are excluded. Automatic closed-app Live Activities remain disabled pending APNs configuration and real-device verification.

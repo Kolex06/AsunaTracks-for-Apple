@@ -30,8 +30,16 @@ struct Media: Codable, Identifiable, Hashable {
     let type: String?
     let genres: [Genre]?
     let asunatracksScore: CommunityScore?
-    let releasedEpisodes: Int?
+    var releasedEpisodes: Int?
     let listEntry: TrackingFields?
+    var nextEpisode: Double? = nil
+    var nextEpisodeAt: String? = nil
+    var trailer: MediaTrailer? = nil
+    var raw: MediaRawDetails? = nil
+    var trailerVideo: MediaTrailer? {
+        guard mediaType == "anime" else { return nil }
+        return [trailer, raw?.trailer].compactMap { $0 }.first { $0.videoID != nil }
+    }
     var characters: [AsunaCharacter]? = nil
     var trackedCount: Int? = nil
     var favoriteCount: Int? = nil
@@ -50,7 +58,84 @@ struct Media: Codable, Identifiable, Hashable {
     var total: Int { (mediaType == "manga" ? chapters : episodes) ?? 0 }
     var unit: String { mediaType == "manga" ? "chapters" : "episodes" }
     var totalLabel: String { "\(total) \(total == 1 ? String(unit.dropLast()) : unit)" }
+    var showsNextEpisode: Bool {
+        guard mediaType == "anime" else { return false }
+        let airing = (status ?? "").lowercased()
+        guard !["finished airing", "finished"].contains(airing) else { return false }
+        return nextEpisodeAt != nil || airing.contains("airing") || airing.contains("releasing") || airing.contains("not yet") || airing.contains("upcoming")
+    }
+    func resolvingEpisodeRelease(with details: Media?) -> Media {
+        guard let details else { return self }
+        var result = self
+        if needsEpisodeReleaseCheck { result.releasedEpisodes = details.availableEpisodeCount }
+        result.nextEpisode = details.nextEpisode
+        result.nextEpisodeAt = details.nextEpisodeAt
+        return result
+    }
+    var needsEpisodeReleaseCheck: Bool {
+        mediaType == "anime" && releasedEpisodes == nil && !["finished airing", "finished"].contains((status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+    /// Announced series length is not the number available to watch.
+    var availableEpisodeCount: Int? {
+        guard mediaType == "anime" else { return nil }
+        let airing = (status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if airing.contains("not yet") || airing.contains("not_yet") { return 0 }
+        if let releasedEpisodes {
+            let released = max(0, releasedEpisodes)
+            return total > 0 ? min(total, released) : released
+        }
+        // Do not guess the release count for an ongoing series.
+        if needsEpisodeReleaseCheck { return 0 }
+        return max(0, total)
+    }
     var identity: String { "\(mediaType):\(id)" }
+}
+
+struct MediaRawDetails: Codable, Hashable { var trailer: MediaTrailer? }
+struct MediaTrailer: Codable, Hashable {
+    var youtubeId: String?
+    var url: String?
+    var embedUrl: String?
+    var title: String?
+    var embeddable: Bool?
+    var videoID: String? {
+        func valid(_ value: String?) -> String? {
+            guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  (6...64).contains(text.count), text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }) else { return nil }
+            return text
+        }
+        if let id = valid(youtubeId) { return id }
+        for raw in [url, embedUrl].compactMap({ $0 }) {
+            guard let parsed = URLComponents(string: raw), ["https", "http"].contains(parsed.scheme?.lowercased() ?? ""), let host = parsed.host?.lowercased() else { continue }
+            let parts = parsed.path.split(separator: "/").map(String.init)
+            if ["youtu.be", "www.youtu.be"].contains(host), let id = valid(parts.first) { return id }
+            if ["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].contains(host) {
+                if let id = valid(parsed.queryItems?.first(where: { $0.name == "v" })?.value) { return id }
+                if parts.count == 2, ["embed", "shorts", "live", "v"].contains(parts[0]), let id = valid(parts[1]) { return id }
+            }
+        }
+        return nil
+    }
+    var watchURL: URL? { videoID.flatMap { URL(string: "https://www.youtube.com/watch?v=\($0)") } }
+    var thumbnailURL: String? { videoID.map { "https://img.youtube.com/vi/\($0)/hqdefault.jpg" } }
+}
+
+
+extension MediaTrailer {
+    init(from decoder: Decoder) throws {
+        if let address = try? decoder.singleValueContainer().decode(String.self) {
+            self.init(url: address)
+            return
+        }
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            youtubeId: try values.decodeIfPresent(String.self, forKey: .youtubeId),
+            url: try values.decodeIfPresent(String.self, forKey: .url),
+            embedUrl: try values.decodeIfPresent(String.self, forKey: .embedUrl),
+            title: try values.decodeIfPresent(String.self, forKey: .title),
+            embeddable: try values.decodeIfPresent(Bool.self, forKey: .embeddable)
+        )
+    }
 }
 
 struct TrackingFields: Codable, Hashable {
@@ -66,7 +151,7 @@ struct TrackingFields: Codable, Hashable {
 }
 
 struct ListEntry: Codable, Identifiable, Hashable {
-    let media: Media
+    var media: Media
     var status: String
     var progress: Int?
     var progressVolumes: Int?
@@ -79,7 +164,15 @@ struct ListEntry: Codable, Identifiable, Hashable {
     var updatedAt: String? = nil
     var id: String { media.identity }
     var active: Bool { ["watching", "reading", "rewatching", "rereading"].contains(status) }
-    var canAdvance: Bool { active && (media.total == 0 || (progress ?? 0) < media.total) }
+    var canAdvance: Bool {
+        guard active else { return false }
+        let totalLimit = media.total > 0 ? media.total : nil
+        let limit = media.mediaType == "anime" && !media.needsEpisodeReleaseCheck ? media.availableEpisodeCount : totalLimit
+        return limit.map { max(0, progress ?? 0) < $0 } ?? true
+    }
+    var waitingForEpisode: Bool {
+        media.mediaType == "anime" && active && !canAdvance && (media.total == 0 || max(0, progress ?? 0) < media.total)
+    }
 }
 
 struct User: Codable, Identifiable {

@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 struct MediaDetailView: View {
     let initial: Media
@@ -18,6 +19,7 @@ struct MediaDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 HeroView(media: media)
+                NextEpisodeText(media: media).frame(maxWidth: .infinity, alignment: .leading)
                 scores
                 if loading { AsunaLoadingView(title: "Loading title details…", accent: theme.accent).frame(maxWidth: .infinity) }
                 if let error { FailureView(message: error) { Task { await loadDetail() } } }
@@ -102,6 +104,7 @@ struct MediaDetailView: View {
                     if synopsis.count > 500 { Button(expandedStory ? "Show less" : "Read more") { expandedStory.toggle() }.font(.subheadline.bold()).tint(theme.accent) }
                 } else { Text("No synopsis has been added yet.").foregroundStyle(.secondary) }
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(theme.accent.opacity(0.04), in: .rect(cornerRadius: 20))
+            if let trailer = media.trailerVideo { MediaTrailerSection(trailer: trailer).id(trailer.videoID) }
             Text("Title information").font(.title2.bold())
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], alignment: .leading, spacing: 12) {
                 info("Format", media.type ?? media.mediaType.capitalized)
@@ -166,3 +169,90 @@ struct MediaDetailView: View {
         } catch { self.error = error.localizedDescription }
     }
 }
+
+private struct MediaTrailerSection: View {
+    let trailer: MediaTrailer
+    @State private var playing = false
+    @Environment(\.accountTheme) private var theme
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Trailer", systemImage: "play.rectangle").font(.title2.bold())
+                Spacer()
+                if let url = trailer.watchURL { Link("YouTube", destination: url).font(.caption.bold()) }
+            }
+            if let id = trailer.videoID {
+                Group {
+                    if playing && trailer.embeddable != false {
+                        MediaTrailerPlayer(videoID: id, active: phase == .active, openExternal: { openURL($0) })
+                    } else {
+                        Button {
+                            if trailer.embeddable == false, let url = trailer.watchURL { openURL(url) }
+                            else { playing = true }
+                        } label: {
+                            ZStack {
+                                AsunaArtwork(path: trailer.thumbnailURL, accent: theme.accent)
+                                Color.black.opacity(0.2)
+                                Image(systemName: "play.circle.fill").font(.system(size: 62)).foregroundStyle(.white).shadow(radius: 8)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Play trailer")
+                    }
+                }.aspectRatio(16.0 / 9, contentMode: .fit).frame(minHeight: 200, maxHeight: 480)
+                    .clipShape(.rect(cornerRadius: 18))
+            }
+            if let title = trailer.title { Text(title).font(.subheadline).foregroundStyle(.secondary) }
+        }.onDisappear { playing = false }
+    }
+}
+
+/// YouTube keeps its own controls. An HTTPS base URL supplies the required
+/// referrer, and playsinline prevents automatic fullscreen on iPhone.
+@MainActor private struct MediaTrailerPlayer {
+    let videoID: String
+    let active: Bool
+    let openExternal: (URL) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(openExternal: openExternal) }
+    func makeView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        #if !os(macOS)
+        configuration.allowsInlineMediaPlayback = true
+        #endif
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
+        #if !os(macOS)
+        view.scrollView.isScrollEnabled = false
+        #endif
+        let html = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000}iframe{width:100%;height:100%;border:0}</style></head><body><iframe src="https://www.youtube.com/embed/\(videoID)?playsinline=1&amp;autoplay=1&amp;rel=0&amp;origin=https%3A%2F%2Fasunatracks.space" title="Anime trailer" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>
+        """
+        view.loadHTMLString(html, baseURL: APIClient.origin)
+        return view
+    }
+    func update(_ view: WKWebView) { view.setAllMediaPlaybackSuspended(!active, completionHandler: nil) }
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let openExternal: (URL) -> Void
+        init(openExternal: @escaping (URL) -> Void) { self.openExternal = openExternal }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if action.navigationType == .linkActivated, let url = action.request.url, ["https", "http"].contains(url.scheme ?? "") {
+                openExternal(url); decisionHandler(.cancel)
+            } else { decisionHandler(.allow) }
+        }
+    }
+}
+#if os(macOS)
+extension MediaTrailerPlayer: NSViewRepresentable {
+    func makeNSView(context: Context) -> WKWebView { makeView(context: context) }
+    func updateNSView(_ view: WKWebView, context: Context) { update(view) }
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) { view.setAllMediaPlaybackSuspended(true, completionHandler: nil); view.stopLoading() }
+}
+#else
+extension MediaTrailerPlayer: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { makeView(context: context) }
+    func updateUIView(_ view: WKWebView, context: Context) { update(view) }
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) { view.setAllMediaPlaybackSuspended(true, completionHandler: nil); view.stopLoading() }
+}
+#endif

@@ -7,6 +7,19 @@ enum ModelContractTests {
         func fixture<T: Decodable>(_ name: String, _: T.Type) throws -> T {
             try Coding.decoder.decode(T.self, from: Data(contentsOf: fixtures.appendingPathComponent(name)))
         }
+        let trailerMedia = try Coding.decoder.decode(Media.self, from: Data(#"{"id":1,"media_type":"anime","title":"Trailer test","trailer":{"youtube_id":"abcDEF_1234","title":"Official trailer","embeddable":true}}"#.utf8))
+        precondition(trailerMedia.trailerVideo?.videoID == "abcDEF_1234")
+        let rawTrailer = try Coding.decoder.decode(Media.self, from: Data(#"{"id":2,"media_type":"anime","title":"Legacy trailer","trailer":{},"raw":{"trailer":{"embed_url":"https://www.youtube-nocookie.com/embed/abcDEF_1234?autoplay=1"}}}"#.utf8))
+        precondition(rawTrailer.trailerVideo?.videoID == "abcDEF_1234", "Use the site's raw trailer fallback when needed")
+        let trailerRoundTrip = try Coding.decoder.decode(Media.self, from: Coding.encoder.encode(rawTrailer))
+        precondition(trailerRoundTrip.trailerVideo?.watchURL?.host == "www.youtube.com")
+        for address in ["javascript:alert(1)", "https://youtube.com.evil.example/watch?v=abcDEF_1234", "https://example.com/embed/abcDEF_1234"] {
+            precondition(MediaTrailer(url: address).videoID == nil, "Only real YouTube sources can become embedded trailers")
+        }
+        let stringTrailer = try Coding.decoder.decode(Media.self, from: Data(#"{"id":3,"media_type":"anime","title":"Legacy URL","trailer":"https://youtu.be/abcDEF_1234"}"#.utf8))
+        precondition(stringTrailer.trailerVideo?.videoID == "abcDEF_1234", "Older URL-shaped trailers must not break media decoding")
+        let emptyTrailer = try Coding.decoder.decode(Media.self, from: Data(#"{"id":4,"media_type":"anime","title":"No trailer","trailer":""}"#.utf8))
+        precondition(emptyTrailer.trailerVideo == nil)
         let seasons = try fixture("explore-seasons.json", SeasonPage.self)
         precondition(seasons.items.first?.title == "Fall 2026" && seasons.items.first?.animeCount == 65)
         let seasonTitles = try fixture("explore-season-detail.json", MediaPage.self)

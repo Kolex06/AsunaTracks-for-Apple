@@ -56,34 +56,39 @@ final class DiscoverCatalogFeed {
     private(set) var errors: [String: String] = [:]
     @ObservationIgnored private var scope: String?
     @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var lastRefresh: UUID?
     @ObservationIgnored private var generation = UUID()
     static let sections = ["spotlight", "season", "upcoming", "hidden", "tracked", "anime", "manga", "characters", "recent"]
     private enum Payload { case media([Media]), characters([AsunaCharacter]) }
 
-    func load(scope next: String, api: APIClient = .shared) async {
-        if scope == next && loaded { return }
+    func load(scope next: String, refresh: UUID? = nil, api: APIClient = .shared) async {
+        if scope == next && loaded && lastRefresh == refresh { return }
         let token = UUID(); generation = token
         if scope != next { media = [:]; characters = []; errors = [:] }
-        scope = next; loaded = false; loading = Set(Self.sections)
-        // Void child tasks avoid returning actor-isolated payloads through task-group futures.
-        // Each worker publishes on the main actor as soon as its next section is ready.
+        scope = next; lastRefresh = refresh; loaded = false; errors = [:]; loading = Set(Self.sections)
+        // Refill whichever slot finishes first. Fixed worker buckets made a slow
+        // season request hold tracked/characters even when another worker was idle.
+        // Keep Void results: returning isolated payloads through task futures
+        // previously triggered a Swift concurrency runtime crash on Mac.
         await withTaskGroup(of: Void.self) { group in
-            for worker in 0..<3 {
-                let sections = stride(from: worker, to: Self.sections.count, by: 3).map { Self.sections[$0] }
+            var next = 0
+            func enqueue(_ section: String) {
                 group.addTask { [weak self] in
-                    for section in sections {
+                    guard !Task.isCancelled else { return }
+                    do {
+                        let payload = try await Self.fetch(section, api: api)
+                        await self?.finish(payload, error: nil, section: section, token: token)
+                    } catch {
                         guard !Task.isCancelled else { return }
-                        do {
-                            let payload = try await Self.fetch(section, api: api)
-                            await self?.finish(payload, error: nil, section: section, token: token)
-                        } catch {
-                            guard !Task.isCancelled else { return }
-                            await self?.finish(nil, error: error.localizedDescription, section: section, token: token)
-                        }
+                        await self?.finish(nil, error: error.localizedDescription, section: section, token: token)
                     }
                 }
             }
-            await group.waitForAll()
+            while next < min(2, Self.sections.count) { enqueue(Self.sections[next]); next += 1 }
+            while await group.next() != nil {
+                guard !Task.isCancelled else { group.cancelAll(); break }
+                if next < Self.sections.count { enqueue(Self.sections[next]); next += 1 }
+            }
         }
         if generation == token { loaded = loading.isEmpty && !Task.isCancelled; loading = [] }
     }

@@ -33,15 +33,23 @@ private final class DiscoverStub: URLProtocol, @unchecked Sendable {
         try await Task.sleep(for: .milliseconds(100))
         precondition(feed.media["spotlight"]?.first?.title == "Test pick", "Fast rails must publish before a slow rail finishes")
         precondition(feed.loading.contains("season"))
+        precondition(feed.media["tracked"]?.count == 1 && feed.characters.isEmpty, "An available worker must load later rails while season is still waiting")
         await load.value
         precondition(feed.errors["season"] != nil && feed.media["upcoming"]?.count == 1, "One failed rail must not block the others")
-        precondition(DiscoverStub.lock.withLock { DiscoverStub.maximum <= 3 && DiscoverStub.requests == 9 })
+        precondition(DiscoverStub.lock.withLock { DiscoverStub.maximum <= 2 && DiscoverStub.requests == 9 })
         await feed.load(scope: "account-1", api: api)
         precondition(DiscoverStub.lock.withLock { DiscoverStub.requests == 9 }, "Reappearance must retain loaded rails")
         DiscoverStub.lock.withLock { DiscoverStub.rejectSeason = false }
         await feed.retry("season", api: api)
         precondition(feed.errors["season"] == nil && feed.media["season"]?.count == 1)
         precondition(DiscoverStub.lock.withLock { DiscoverStub.requests == 10 }, "Retry only the failed section")
+        DiscoverStub.lock.withLock { DiscoverStub.rejectSeason = true }
+        let refresh = Task { await feed.load(scope: "account-1", refresh: UUID(), api: api) }
+        try await Task.sleep(for: .milliseconds(2))
+        precondition(feed.media["season"]?.count == 1, "A same-account refresh must retain previous titles while waiting")
+        await refresh.value
+        precondition(feed.media["season"]?.count == 1 && feed.errors["season"] != nil, "A failed refresh must preserve the last successful titles")
+        DiscoverStub.lock.withLock { DiscoverStub.rejectSeason = false }
         let switchAccount = Task { await feed.load(scope: "account-2", api: api) }
         try await Task.sleep(for: .milliseconds(1))
         precondition(feed.media["season"] == nil, "Changing account must immediately clear previous results")

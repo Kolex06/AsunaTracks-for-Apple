@@ -1,4 +1,10 @@
 import SwiftUI
+import ImageIO
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 private struct AccountThemeKey: EnvironmentKey {
     static let defaultValue = AccountTheme()
@@ -267,7 +273,8 @@ struct DiscoverView: View {
     private var error: String? { catalog.errors["spotlight"] }
     private var loading: Bool { catalog.media["spotlight"] == nil && catalog.errors["spotlight"] == nil }
     @State private var refreshID = UUID()
-    private var sectionScope: String { "\(store.user?.id ?? -1):\(store.user?.showNsfw ?? false):\(refreshID)" }
+    private var accountScope: String { "\(store.user?.id ?? -1):\(store.user?.showNsfw ?? false)" }
+    private var sectionScope: String { "\(accountScope):\(refreshID)" }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
@@ -317,7 +324,7 @@ struct DiscoverView: View {
                 NavigationLink { ProfileView() } label: { ProfileAvatar(user: store.user, size: 28) }.accessibilityLabel("Profile")
             }
         }
-        .task(id: sectionScope) { await catalog.load(scope: sectionScope) }
+        .task(id: sectionScope) { await catalog.load(scope: accountScope, refresh: refreshID) }
         .refreshable { refreshID = UUID() }
     }
     @ViewBuilder private var shortcuts: some View {
@@ -548,10 +555,10 @@ struct DiscoveryRail: View {
                     Image(systemName: "arrow.right").frame(width: 36, height: 36)
                 }.buttonStyle(.glass).accessibilityLabel("See all \(title)")
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.secondary); Button("Retry") { Task { await feed.retry(section) } }.buttonStyle(.glass) }
-            else if loading && items.isEmpty { AsunaLoadingView(accent: theme.accent).frame(maxWidth: .infinity).frame(height: placeholderHeight) }
-            else if items.isEmpty { Text("No titles here yet.").foregroundStyle(.secondary) }
-            else { MediaRail(title: "", subtitle: subtitle, items: items) }
+            if let error { Text(items.isEmpty ? error : "Couldn’t refresh. Showing the previous titles. \(error)").font(.caption).foregroundStyle(.secondary); Button("Retry") { Task { await feed.retry(section) } }.buttonStyle(.glass) }
+            if loading && items.isEmpty { AsunaLoadingView(accent: theme.accent).frame(maxWidth: .infinity).frame(height: placeholderHeight) }
+            else if items.isEmpty && error == nil { Text("No titles here yet.").foregroundStyle(.secondary) }
+            else if !items.isEmpty { MediaRail(title: "", subtitle: subtitle, items: items) }
         }
     }
 }
@@ -640,24 +647,29 @@ extension View {
     }
 }
 
-private struct ArtworkViewer: View {
+struct ArtworkViewer: View {
     let path: String?
     let title: String
-    let fallbackPaths: [String]
+    var fallbackPaths: [String] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accountTheme) private var theme
     @State private var zoom: CGFloat = 1
+    @State private var copying = false
+    @State private var copyMessage: String?
+    @State private var copyTask: Task<Void, Never>?
     @State private var gestureStart: CGFloat?
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Button { copyTask = Task { await copyImage() } } label: { Label(copying ? "Copying…" : "Copy image", systemImage: "doc.on.doc") }.buttonStyle(.glass).disabled(copying).accessibilityLabel("Copy image")
                 Button("Done", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).buttonStyle(.glass).keyboardShortcut(.cancelAction)
             }.padding(16).background(.regularMaterial)
             GeometryReader { geometry in
                 ScrollView([.horizontal, .vertical]) {
                     AsunaArtwork(path: path, accent: theme.accent, fallbackPaths: fallbackPaths, contentMode: .fit)
                         .frame(width: max(1, geometry.size.width) * zoom, height: max(1, geometry.size.height) * zoom)
+                        .contextMenu { Button("Copy image", systemImage: "doc.on.doc") { copyTask = Task { await copyImage() } }.disabled(copying) }
                         .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2 }
                         .simultaneousGesture(MagnifyGesture().onChanged { value in
                             if gestureStart == nil { gestureStart = zoom }
@@ -665,6 +677,7 @@ private struct ArtworkViewer: View {
                         }.onEnded { _ in gestureStart = nil })
                 }.defaultScrollAnchor(.center)
             }.background(.black)
+            if let copyMessage { Text(copyMessage).font(.caption).padding(8).frame(maxWidth: .infinity).background(.regularMaterial).accessibilityAddTraits(.updatesFrequently) }
             HStack(spacing: 24) {
                 Button("Zoom out", systemImage: "minus.magnifyingglass") { zoom = max(1, zoom - 0.5) }.labelStyle(.iconOnly).disabled(zoom <= 1)
                 Button { zoom = 1 } label: { Text("\(Int(zoom * 100))%").monospacedDigit().frame(minWidth: 60) }.accessibilityLabel("Reset zoom")
@@ -674,5 +687,34 @@ private struct ArtworkViewer: View {
         #if os(macOS)
         .frame(minWidth: 500, idealWidth: 720, minHeight: 500, idealHeight: 780)
         #endif
+        .onDisappear { copyTask?.cancel() }
+    }
+    private func copyImage() async {
+        guard !copying else { return }
+        copying = true; copyMessage = nil; defer { copying = false }
+        let urls = ArtworkSource.candidates(path: path, fallbackPaths: fallbackPaths)
+        for url in urls where ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+            do {
+                let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20))
+                try Task.checkCancellation()
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), data.count <= 32 * 1024 * 1024,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) else { continue }
+                #if os(macOS)
+                guard let image = NSImage(data: data) else { continue }
+                let item = NSPasteboardItem()
+                item.setData(data, forType: NSPasteboard.PasteboardType(type as String))
+                if let tiff = image.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+                NSPasteboard.general.clearContents()
+                guard NSPasteboard.general.writeObjects([item]) else { continue }
+                #else
+                guard let image = UIImage(data: data) else { continue }
+                var representations: [String: Any] = [type as String: data]
+                if let png = image.pngData() { representations["public.png"] = png }
+                UIPasteboard.general.setItems([representations])
+                #endif
+                copyMessage = "Image copied"; return
+            } catch { if Task.isCancelled { return } }
+        }
+        copyMessage = "Couldn’t copy this image. Please try again."
     }
 }

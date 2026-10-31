@@ -36,11 +36,21 @@ struct ContinueProgressClient {
         guard await accountStillCurrent() else { throw ServiceError.authenticationRequired }
         let account: UserResponse = try await api.request("api/me")
         guard account.user?.id == accountID else { throw ServiceError.authenticationRequired }
-        let list: ListResponse = try await api.request("api/list")
+        var list: ListResponse = try await api.request("api/list")
         guard await accountStillCurrent() else { throw ServiceError.authenticationRequired }
-        guard let current = list.items.first(where: { $0.id == displayed.id }), current.canAdvance,
+        guard var current = list.items.first(where: { $0.id == displayed.id }),
               current.status == displayed.status, current.progress == displayed.progress else {
             return ContinueProgressResult(list: list, message: "Progress refreshed. Check the next \(displayed.media.mediaType == "anime" ? "episode" : "chapter") before updating again.")
+        }
+        if current.media.needsEpisodeReleaseCheck {
+            let detail: DetailResponse = try await api.request("public/api/anime/\(current.media.id)")
+            guard await accountStillCurrent() else { throw ServiceError.authenticationRequired }
+            current.media.releasedEpisodes = detail.media.availableEpisodeCount
+            let resolved = current
+            list = ListResponse(items: list.items.map { $0.id == resolved.id ? resolved : $0 }, theme: list.theme)
+        }
+        guard current.canAdvance else {
+            return ContinueProgressResult(list: list, message: current.waitingForEpisode ? "You’re caught up. The next episode isn’t available yet." : "Progress refreshed. You’re up to date.")
         }
         // Explicit episode/absolute chapter progress makes a repeated tap on the same displayed count safe.
         try await api.advance(current)

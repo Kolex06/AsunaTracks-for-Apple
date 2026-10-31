@@ -34,6 +34,7 @@ struct MediaExtrasView: View {
     @State private var generation = UUID()
     @State private var fetching: UUID?
     @State private var selectedPicture: MediaPicture?
+    @State private var selectedEpisode: MediaEpisode?
     @State private var showReviewComposer = false
     @State private var episodeQuery = ""
     @AppStorage("episodePresentation") private var episodePresentation = EpisodePresentation.grid.rawValue
@@ -68,15 +69,17 @@ struct MediaExtrasView: View {
             case .episodes:
                 episodeControls
                 if episodePresentation == EpisodePresentation.grid.rawValue {
-                    LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible(), alignment: .top)] : [GridItem(.adaptive(minimum: max(1, min(300, availableWidth)), maximum: 650), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                        ForEach(filteredEpisodes) { episode in episodeRow(episode) }
+                    LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible(), alignment: .top)] : [GridItem(.adaptive(minimum: 158, maximum: 280), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+                        ForEach(filteredEpisodes) { episode in episodeGridCard(episode) }
+                    }
+                } else if episodePresentation == EpisodePresentation.numbers.rawValue {
+                    Text("Tap a number for episode details and votes.").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 76 : 50, maximum: 90), spacing: 8)], alignment: .leading, spacing: 8) {
+                        ForEach(filteredEpisodes) { episode in numberedEpisodeTile(episode) }
                     }
                 } else {
-                    LazyVStack(spacing: episodePresentation == EpisodePresentation.numbers.rawValue ? 6 : 12) {
-                        ForEach(filteredEpisodes) { episode in
-                            if episodePresentation == EpisodePresentation.numbers.rawValue { numberedEpisodeRow(episode) }
-                            else { episodeRow(episode) }
-                        }
+                    LazyVStack(spacing: 12) {
+                        ForEach(filteredEpisodes) { episode in episodeRow(episode) }
                     }
                 }
                 if !episodes.isEmpty && filteredEpisodes.isEmpty {
@@ -116,9 +119,16 @@ struct MediaExtrasView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .task(id: "\(media.identity):\(section.rawValue):\(store.user?.id ?? -1)") { generation = UUID(); page = 0; more = false; episodes = []; episodePages = [:]; voting = []; voteErrors = [:]; episodeQuery = ""; progressBlocked = false; progressError = nil; await load(reset: true) }
+        .task(id: "\(media.identity):\(section.rawValue):\(store.user?.id ?? -1)") { generation = UUID(); page = 0; more = false; episodes = []; episodePages = [:]; voting = []; voteErrors = [:]; episodeQuery = ""; selectedEpisode = nil; progressBlocked = false; progressError = nil; await load(reset: true) }
+        .sheet(item: $selectedEpisode) { episode in
+            NavigationStack {
+                ScrollView { episodeRow(episodes.first { $0.id == episode.id } ?? episode).padding(20) }
+                    .asunaSurface().navigationTitle("Episode \(episode.number)")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { selectedEpisode = nil } } }
+            }.frame(minWidth: 300, minHeight: 330)
+        }
         .sheet(item: $selectedPicture) { picture in
-            NavigationStack { MediaPictureViewer(picture: picture) }.frame(minWidth: 300, minHeight: 420)
+            ArtworkViewer(path: picture.imageUrl ?? picture.thumbnailUrl, title: (picture.pictureType ?? "Artwork").capitalized, fallbackPaths: [picture.thumbnailUrl].compactMap { $0 })
         }
         .sheet(isPresented: $showReviewComposer, onDismiss: { Task { if section == .reviews { await load(reset: true) } } }) {
             NavigationStack { MediaReviewComposer(media: media) }.environment(store).frame(minWidth: 300, minHeight: 400)
@@ -177,45 +187,63 @@ struct MediaExtrasView: View {
             }.pickerStyle(.segmented).labelsHidden().frame(width: 310)
         }
     }
-    private func numberedEpisodeRow(_ episode: MediaEpisode) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .top, spacing: 12) {
-            Text(episode.number).font(.subheadline.bold()).monospacedDigit().frame(minWidth: 34, minHeight: 30)
-                .foregroundStyle(theme.accent).background(theme.accent.opacity(0.12), in: .rect(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(episode.title ?? "Episode \(episode.number)").font(.subheadline)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                if isNext(episode) { Text("Up next").font(.caption.bold()).foregroundStyle(theme.accent) }
-                if episode.filler == true { Text("Filler").font(.caption2).foregroundStyle(.orange) }
-                if episode.recap == true { Text("Recap").font(.caption2).foregroundStyle(.secondary) }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            if isWatched(episode) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusStyle.color("completed")).accessibilityLabel("Watched")
-            } else if isNext(episode), let entry = listEntry {
-                Button { Task { await logNextEpisode(entry) } } label: {
-                    Image(systemName: store.busyIDs.contains(entry.id) ? "hourglass" : "checkmark").frame(minWidth: 32, minHeight: 32)
-                }.buttonStyle(.glass).disabled(store.busyIDs.contains(entry.id) || progressBlocked)
-                    .accessibilityLabel("Mark episode \(episode.number) watched")
+    private func numberedEpisodeTile(_ episode: MediaEpisode) -> some View {
+        let watched = isWatched(episode), next = isNext(episode)
+        let tint = watched ? StatusStyle.color("completed") : theme.accent
+        return Button { selectedEpisode = episode } label: {
+            HStack(spacing: 3) {
+                Text(episode.number).font(.headline).monospacedDigit()
+                if watched { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
+            }.frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(watched || next ? tint : .primary)
+                .background(tint.opacity(watched ? 0.17 : next ? 0.13 : 0.04), in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(next ? 0.7 : watched ? 0.3 : 0.12), lineWidth: next ? 2 : 1) }
+        }.buttonStyle(.plain)
+            .accessibilityLabel("Episode \(episode.number), \(episode.title ?? ""), \(watched ? "watched" : next ? "up next" : "not logged")")
+            .accessibilityHint("Opens episode details and voting")
+            .help(episode.title ?? "Episode \(episode.number)")
+    }
+    private func episodeArtwork(_ episode: MediaEpisode) -> some View {
+        Group {
+            if let image = episode.imageUrl ?? episode.coverImageUrl, !image.isEmpty {
+                AsunaArtwork(path: image, accent: theme.accent)
+            } else {
+                ZStack {
+                    theme.accent.opacity(0.10)
+                    Text(episode.number).font(.title2.bold()).monospacedDigit().foregroundStyle(theme.accent)
+                }.accessibilityHidden(true)
             }
         }
-        episodeVoteControls(episode)
-        }.padding(10).background(theme.accent.opacity(isNext(episode) ? 0.09 : 0.04), in: .rect(cornerRadius: 12))
+    }
+    private func episodeGridCard(_ episode: MediaEpisode) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            episodeArtwork(episode).aspectRatio(16.0 / 9, contentMode: .fit).clipped()
+                .clipShape(.rect(cornerRadius: 10))
+                .enlargeArtwork(path: episode.imageUrl ?? episode.coverImageUrl, title: "\(media.displayTitle) · Episode \(episode.number)", fallbackPaths: [episode.coverImageUrl].compactMap { $0 })
+            HStack {
+                Text("Episode \(episode.number)").font(.caption.bold()).foregroundStyle(theme.accent)
+                Spacer(minLength: 0)
+                if isWatched(episode) { Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusStyle.color("completed")).accessibilityLabel("Watched") }
+            }
+            Text(episode.title ?? "Episode \(episode.number)").font(.subheadline.weight(.semibold))
+                .lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .topLeading)
+            if isNext(episode) { Text("Up next").font(.caption.bold()).foregroundStyle(theme.accent) }
+            if episode.filler == true || episode.recap == true { Text(episode.filler == true ? "Filler" : "Recap").font(.caption2).foregroundStyle(.secondary) }
+            episodeVoteControls(episode, compact: true)
+            episodeProgressAction(episode)
+        }.padding(10).frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(theme.accent.opacity(isNext(episode) ? 0.09 : 0.04), in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(theme.accent.opacity(isNext(episode) ? 0.4 : 0.10)) }
     }
     private func episodeRow(_ episode: MediaEpisode) -> some View {
         let watched = isWatched(episode)
         let next = isNext(episode)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Group {
-                    if let image = episode.imageUrl ?? episode.coverImageUrl, !image.isEmpty {
-                        AsunaArtwork(path: image, accent: theme.accent)
-                    } else {
-                        ZStack {
-                            theme.accent.opacity(0.10)
-                            Text(episode.number).font(.title3.bold()).monospacedDigit().foregroundStyle(theme.accent)
-                        }.accessibilityHidden(true)
-                    }
-                }.frame(width: typeSize.isAccessibilitySize ? 56 : 80, height: typeSize.isAccessibilitySize ? 42 : 54).clipShape(.rect(cornerRadius: 10))
+                episodeArtwork(episode)
+                    .frame(width: typeSize.isAccessibilitySize ? 64 : 120, height: typeSize.isAccessibilitySize ? 48 : 80)
+                    .clipShape(.rect(cornerRadius: 10))
+                    .enlargeArtwork(path: episode.imageUrl ?? episode.coverImageUrl, title: "\(media.displayTitle) · Episode \(episode.number)", fallbackPaths: [episode.coverImageUrl].compactMap { $0 })
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text("Episode \(episode.number)").foregroundStyle(theme.accent)
@@ -234,7 +262,13 @@ struct MediaExtrasView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             episodeVoteControls(episode)
-            if next, let entry = listEntry {
+            episodeProgressAction(episode)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.accent.opacity(next ? 0.09 : 0.04), in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(theme.accent.opacity(next ? 0.4 : 0.10)) }
+    }
+    @ViewBuilder private func episodeProgressAction(_ episode: MediaEpisode) -> some View {
+        if isNext(episode), let entry = listEntry {
                 Button { Task { await logNextEpisode(entry) } } label: {
                     Group {
                         if store.busyIDs.contains(entry.id) { AsunaLoadingView(title: "Saving…", accent: theme.accent, compact: true) }
@@ -242,21 +276,18 @@ struct MediaExtrasView: View {
                     }.font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 30)
                 }.buttonStyle(.glass).disabled(store.busyIDs.contains(entry.id) || progressBlocked)
             }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.accent.opacity(next ? 0.09 : 0.04), in: .rect(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(theme.accent.opacity(next ? 0.4 : 0.10)) }
     }
-    private func episodeVoteControls(_ episode: MediaEpisode) -> some View {
+    private func episodeVoteControls(_ episode: MediaEpisode, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 voteButton(episode, direction: -1)
                 VStack(spacing: 1) {
                     Text("\(episode.votes?.score ?? 0)").font(.caption.bold())
-                    Text("−\(episode.votes?.down ?? 0) / +\(episode.votes?.up ?? 0)").font(.caption2).foregroundStyle(.secondary)
-                }.monospacedDigit().frame(minWidth: 54)
+                    if !compact { Text("−\(episode.votes?.down ?? 0) / +\(episode.votes?.up ?? 0)").font(.caption2).foregroundStyle(.secondary) }
+                }.monospacedDigit().frame(minWidth: compact ? 24 : 54)
                 voteButton(episode, direction: 1)
                 Spacer(minLength: 0)
-                if store.user == nil { Text("Sign in to vote").font(.caption2).foregroundStyle(.secondary) }
+                if store.user == nil && !compact { Text("Sign in to vote").font(.caption2).foregroundStyle(.secondary) }
             }
             if let message = voteErrors[episode.id] {
                 Text(message).font(.caption).foregroundStyle(.secondary)
@@ -379,37 +410,6 @@ struct MediaExtrasView: View {
             }
             page = next
         } catch is CancellationError {} catch { if generation == token { self.error = error.localizedDescription } }
-    }
-}
-
-private struct MediaPictureViewer: View {
-    let picture: MediaPicture
-    @Environment(\.dismiss) private var dismiss
-    @State private var zoom = 1.0
-    @GestureState private var pinch = 1.0
-    private var scale: Double { min(4, max(1, zoom * pinch)) }
-    var body: some View {
-        GeometryReader { geometry in
-            if let raw = picture.imageUrl, let url = ProfileBio.safeURL(raw) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        ScrollView([.horizontal, .vertical]) {
-                            image.resizable().scaledToFit().frame(width: geometry.size.width * scale, height: geometry.size.height * scale)
-                                .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2 }
-                        }.simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
-                    } else if phase.error != nil { ContentUnavailableView("Artwork unavailable", systemImage: "photo") }
-                    else { AsunaLoadingView(title: "Loading artwork…").frame(width: geometry.size.width, height: geometry.size.height) }
-                }
-            } else { ContentUnavailableView("Artwork unavailable", systemImage: "photo") }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).asunaSurface().navigationTitle((picture.pictureType ?? "Artwork").capitalized)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Zoom out", systemImage: "minus.magnifyingglass") { zoom = max(1, zoom - 0.5) }.disabled(zoom <= 1)
-                    Button("Zoom in", systemImage: "plus.magnifyingglass") { zoom = min(4, zoom + 0.5) }.disabled(zoom >= 4)
-                    if let raw = picture.imageUrl, let url = ProfileBio.safeURL(raw) { ShareLink(item: url) }
-                }
-            }
     }
 }
 

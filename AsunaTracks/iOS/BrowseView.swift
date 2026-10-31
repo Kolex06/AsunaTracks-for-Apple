@@ -292,48 +292,87 @@ struct CharacterDetailView: View {
     @State private var error: String?
     private var character: AsunaCharacter { detail ?? initial }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .top, spacing: 20) {
-                    AsunaArtwork(path: character.imageUrl, accent: theme.accent, fallbackPaths: character.imageFallbacks ?? [])
-                        .frame(width: 112, height: 164).clipShape(.rect(cornerRadius: 18))
-                        .enlargeArtwork(path: character.imageUrl, title: character.name, fallbackPaths: character.imageFallbacks ?? [])
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("CHARACTER").font(.caption.bold()).tracking(2).foregroundStyle(theme.accent)
-                        Text(character.name).font(.title2.bold())
-                        if let japanese = character.nameKanji { Text(japanese).font(.subheadline).foregroundStyle(.secondary) }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    characterIntroduction(width: min(geometry.size.width - 40, 960))
+                    if loading { AsunaLoadingView(title: "Loading character…", accent: theme.accent).frame(maxWidth: .infinity) }
+                    if let error { FailureView(message: error) { Task { await load() } } }
+                    if let cast = character.voiceActors, !cast.isEmpty {
+                        Text("Voice cast").font(.title2.bold())
+                        VStack(spacing: 12) {
+                            ForEach(Array(cast.enumerated()), id: \.offset) { _, actor in
+                                HStack { Text(actor.person?.name ?? "Unknown"); Spacer(); Text(actor.language ?? "").foregroundStyle(.secondary) }.font(.subheadline)
+                            }
+                        }.padding(16).background(theme.accent.opacity(0.07), in: .rect(cornerRadius: 18))
                     }
-                }
-                NavigationLink { NativeCatalogSuggestionView(target: .character(character)) } label: { Label("Suggest a correction", systemImage: "pencil") }.buttonStyle(.glass)
-                if loading { AsunaLoadingView(title: "Loading character…", accent: theme.accent).frame(maxWidth: .infinity) }
-                if let error { FailureView(message: error) { Task { await load() } } }
-                NavigationLink {
-                    SiteFeatureView(title: character.name, path: "/character/\(character.id)")
-                } label: { Label("Gallery, favorites & votes", systemImage: "photo.on.rectangle") }.buttonStyle(.glass)
-                if let aliases = character.aliases, !aliases.isEmpty {
-                    Text(aliases.joined(separator: " · ")).font(.subheadline).foregroundStyle(theme.accent).fixedSize(horizontal: false, vertical: true)
-                }
-                if let about = character.about, !about.isEmpty {
-                    Text("About").font(.title2.bold())
-                    Text(about).foregroundStyle(.secondary).lineSpacing(5).textSelection(.enabled)
-                }
-                if let cast = character.voiceActors, !cast.isEmpty {
-                    Text("Voice cast").font(.title2.bold())
-                    VStack(spacing: 12) {
-                        ForEach(Array(cast.enumerated()), id: \.offset) { _, actor in
-                            HStack { Text(actor.person?.name ?? "Unknown"); Spacer(); Text(actor.language ?? "").foregroundStyle(.secondary) }.font(.subheadline)
-                        }
-                    }.padding(16).background(theme.accent.opacity(0.07), in: .rect(cornerRadius: 18))
-                }
-                if let appearances = character.media, !appearances.isEmpty {
-                    Text("Appearances").font(.title2.bold())
-                    MediaGrid(items: appearances)
-                }
-            }.padding(20).frame(maxWidth: 1000).frame(maxWidth: .infinity)
+                    if let appearances = character.media, !appearances.isEmpty {
+                        Text("Appearances").font(.title2.bold())
+                        MediaGrid(items: appearances)
+                    }
+                }.padding(20).frame(maxWidth: 1000).frame(maxWidth: .infinity)
+            }
         }.asunaSurface().navigationTitle(character.name).navigationBarTitleDisplayMode(.inline)
             .task { await load() }
             .toolbar { ShareLink(item: URL(string: "https://asunatracks.space/character/\(character.id)")!) }
     }
+
+    @ViewBuilder private func characterIntroduction(width: CGFloat) -> some View {
+        if width >= 620 {
+            HStack(alignment: .top, spacing: 28) {
+                portrait(width: min(300, width * 0.32))
+                characterInformation
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 20) {
+                portrait(width: min(220, max(140, width * 0.6)))
+                    .frame(maxWidth: .infinity)
+                characterInformation
+            }
+        }
+    }
+
+    private func portrait(width: CGFloat) -> some View {
+        AsunaArtwork(path: character.imageUrl, accent: theme.accent, fallbackPaths: character.imageFallbacks ?? [])
+            .frame(width: width, height: width * 1.5)
+            .clipShape(.rect(cornerRadius: 22))
+            .enlargeArtwork(path: character.imageUrl, title: character.name, fallbackPaths: character.imageFallbacks ?? [])
+    }
+
+    private var characterInformation: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("CHARACTER").font(.caption.bold()).tracking(2).foregroundStyle(theme.accent)
+                Text(character.name).font(.largeTitle.bold()).textSelection(.enabled)
+                if let japanese = character.nameKanji { Text(japanese).font(.subheadline).foregroundStyle(.secondary) }
+                if let aliases = character.aliases, !aliases.isEmpty {
+                    Text(aliases.joined(separator: " · ")).font(.subheadline).foregroundStyle(theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let about = character.about, !about.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("About").font(.title2.bold())
+                    Text(about).foregroundStyle(.secondary).lineSpacing(5)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { characterActions }
+                VStack(alignment: .leading, spacing: 12) { characterActions }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var characterActions: some View {
+        NavigationLink { NativeCatalogSuggestionView(target: .character(character)) } label: {
+            Label("Suggest a correction", systemImage: "pencil")
+        }.buttonStyle(.glass)
+        NavigationLink {
+            SiteFeatureView(title: character.name, path: "/character/\(character.id)")
+        } label: { Label("Gallery, favorites & votes", systemImage: "photo.on.rectangle") }.buttonStyle(.glass)
+    }
+
     private func load() async {
         loading = true; error = nil
         defer { loading = false }

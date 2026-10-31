@@ -18,7 +18,7 @@ enum ProgressPublisher {
             ProgressItem(id: entry.id, mediaID: entry.media.id, mediaType: entry.media.mediaType,
                 title: entry.media.displayTitle, imageURL: entry.media.imageUrl, progress: entry.progress ?? 0,
                 total: entry.media.total, unit: entry.media.unit, status: entry.status, accentRGB: user?.accountTheme.accentRGB,
-                lastUpdated: WidgetDate.parse(entry.updatedAt))
+                lastUpdated: WidgetDate.parse(entry.updatedAt), availableEpisodes: entry.media.needsEpisodeReleaseCheck ? nil : entry.media.availableEpisodeCount)
         }
         let items = sorted.filter(\.active).prefix(8).map(item)
         // Upcoming needs membership in the full library, rather than just the eight visible titles.

@@ -40,16 +40,8 @@ struct AsunaLoadingView: View {
     }
 }
 
-/// Every remote artwork request has a branded loading state and an explicit retry state.
-struct AsunaArtwork: View {
-    let path: String?
-    var accent: Color = .pink
-    var fallbackPaths: [String] = []
-    var animateLoading = true
-    var contentMode: ContentMode = .fill
-    @State private var attempt = 0
-    @State private var candidate = 0
-    private var candidates: [URL] {
+enum ArtworkSource {
+    static func candidates(path: String?, fallbackPaths: [String] = []) -> [URL] {
         let paths = ([path].compactMap { $0 } + fallbackPaths).filter { !$0.isEmpty }
         var urls: [URL] = []
         for path in paths {
@@ -63,6 +55,18 @@ struct AsunaArtwork: View {
         }
         return urls
     }
+}
+
+/// Every remote artwork request has a branded loading state and an explicit retry state.
+struct AsunaArtwork: View {
+    let path: String?
+    var accent: Color = .pink
+    var fallbackPaths: [String] = []
+    var animateLoading = true
+    var contentMode: ContentMode = .fill
+    @State private var attempt = 0
+    @State private var candidate = 0
+    private var candidates: [URL] { ArtworkSource.candidates(path: path, fallbackPaths: fallbackPaths) }
     private var url: URL? { candidates.indices.contains(candidate) ? candidates[candidate] : nil }
     var body: some View {
         GeometryReader { geometry in

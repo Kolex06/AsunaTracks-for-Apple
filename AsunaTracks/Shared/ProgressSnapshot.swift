@@ -16,6 +16,7 @@ struct ProgressItem: Codable, Hashable, Identifiable, Sendable {
     var releaseDate: Date? = nil
     var episodeNumber: Double? = nil
     var airType: String? = nil
+    var availableEpisodes: Int? = nil
     var fraction: Double? { total > 0 ? min(1, max(0, Double(progress) / Double(total))) : nil }
     var progressLabel: String { total > 0 ? "\(max(0, progress)) / \(total)" : "\(max(0, progress)) logged" }
     var statusLabel: String {
@@ -99,5 +100,24 @@ enum WidgetDate {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+}
+
+/// Matches the website's next-episode label using the API's absolute timestamp.
+enum EpisodeReleaseTime {
+    static func label(episode: Double?, timestamp: String?, now: Date = .now, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let prefix = episode.flatMap { $0.isFinite && $0 > 0 ? "Ep " + $0.formatted(.number.locale(locale).precision(.fractionLength(0...1))) : nil } ?? "Next episode"
+        guard let date = WidgetDate.parse(timestamp) else { return "\(prefix) · Date not announced" }
+        let remaining = date.timeIntervalSince(now)
+        guard remaining > 0 else { return "\(prefix) · Awaiting release confirmation" }
+        if remaining < 86400 {
+            let hours = Int(remaining / 3600), minutes = Int(remaining / 60) % 60
+            let countdown = hours > 0 ? "\(hours)h \(minutes)m" : minutes > 0 ? "\(minutes)m" : "<1m"
+            return "\(prefix) · in \(countdown)"
+        }
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = timeZone
+        let formatter = DateFormatter(); formatter.locale = locale; formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(calendar.component(.year, from: date) == calendar.component(.year, from: now) ? "dMMMjm" : "dMMMyjm")
+        return "\(prefix) · \(formatter.string(from: date))"
     }
 }

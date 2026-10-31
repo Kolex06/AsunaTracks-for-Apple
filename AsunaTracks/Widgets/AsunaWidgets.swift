@@ -216,6 +216,7 @@ struct ContinueWidgetView: View {
     @ViewBuilder private func advanceButton(_ item: ProgressItem) -> some View {
         if entry.mode != .upcoming, item.mediaType == "anime",
            ["watching", "rewatching"].contains(item.status),
+           item.availableEpisodes.map({ item.progress < $0 }) ?? true,
            item.total <= 0 || item.progress < item.total,
            let username = entry.snapshot.username {
             Button(intent: AdvanceEpisodeIntent(item: item, username: username)) {
