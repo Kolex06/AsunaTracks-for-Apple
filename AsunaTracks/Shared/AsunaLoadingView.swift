@@ -64,20 +64,27 @@ struct AsunaArtwork: View {
     var fallbackPaths: [String] = []
     var animateLoading = true
     var contentMode: ContentMode = .fill
+    var focusOnFaces = false
+    var faceFallbackY = 0.28
     @State private var attempt = 0
     @State private var candidate = 0
+    @State private var faces: [[Double]] = []
     private var candidates: [URL] { ArtworkSource.candidates(path: path, fallbackPaths: fallbackPaths) }
     private var url: URL? { candidates.indices.contains(candidate) ? candidates[candidate] : nil }
     var body: some View {
         GeometryReader { geometry in
             if let url, ["gif", "apng"].contains(url.pathExtension.lowercased()) {
-                AnimatedArtwork(url: url, accent: accent, contentMode: contentMode)
+                AnimatedArtwork(url: url, accent: accent, contentMode: contentMode, focusOnFaces: focusOnFaces, faces: faces, faceFallbackY: faceFallbackY)
             } else {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: contentMode)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .clipped().accessibilityHidden(true)
+                        if focusOnFaces && contentMode == .fill {
+                            ArtworkImage(image: image, faces: faces, faceFallbackY: faceFallbackY)
+                                .frame(width: geometry.size.width, height: geometry.size.height).accessibilityHidden(true)
+                        } else {
+                            image.resizable().aspectRatio(contentMode: contentMode)
+                                .frame(width: geometry.size.width, height: geometry.size.height).clipped().accessibilityHidden(true)
+                        }
                     }
                     else if phase.error != nil {
                         Button { candidate = 0; attempt += 1 } label: {
@@ -101,7 +108,72 @@ struct AsunaArtwork: View {
                     }
                 }.id(attempt).frame(width: geometry.size.width, height: geometry.size.height).clipped()
             }
-        }.background(accent.opacity(0.06)).onChange(of: path) { _, _ in candidate = 0; attempt = 0 }
+        }.background(accent.opacity(0.06)).onChange(of: path) { _, _ in candidate = 0; attempt = 0; faces = [] }
+            .task(id: focusOnFaces && contentMode == .fill ? url : nil) {
+                faces = []
+                guard focusOnFaces, contentMode == .fill, let url else { return }
+                do {
+                    let result = try await BannerFaceCache.shared.faces(for: url)
+                    try Task.checkCancellation()
+                    faces = result
+                } catch { /* Keep the website's upper-biased fallback when detection is unavailable. */ }
+            }
+    }
+}
+
+private struct ArtworkImage: View {
+    let image: Image
+    var faces: [[Double]] = []
+    var faceFallbackY = 0.28
+    @State private var renderedSize = CGSize.zero
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width, height = geometry.size.height
+            let x = BannerFaceFocus.position(faces: faces, visible: Double(width / max(1, renderedSize.width)), axis: 0, fallback: 0.5)
+            let y = BannerFaceFocus.position(faces: faces, visible: Double(height / max(1, renderedSize.height)), axis: 1, fallback: faceFallbackY)
+            image.resizable().aspectRatio(contentMode: .fill)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { renderedSize = $0 }
+                .frame(width: width, height: height)
+                .offset(x: -max(0, renderedSize.width - width) * CGFloat(x - 0.5),
+                        y: -max(0, renderedSize.height - height) * CGFloat(y - 0.5))
+        }.clipped()
+    }
+}
+
+private actor BannerFaceCache {
+    static let shared = BannerFaceCache()
+    private var cached: [URL: [[Double]]] = [:]
+    private var order: [URL] = []
+    private var pending: [URL: Task<[[Double]], Error>] = [:]
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 9
+        return URLSession(configuration: configuration)
+    }()
+    func faces(for source: URL) async throws -> [[Double]] {
+        if let result = cached[source] { return result }
+        if let task = pending[source] { return try await task.value }
+        let session = session
+        let task = Task<[[Double]], Error> {
+            var components = URLComponents(string: "https://asunatracks.space/api/artwork/banner-focus")!
+            let image = source.host == "asunatracks.space" && source.path.hasPrefix("/static/") ? source.path : source.absoluteString
+            components.queryItems = [URLQueryItem(name: "image", value: image)]
+            let (data, response) = try await session.data(from: components.url!)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  !(http.value(forHTTPHeaderField: "Cache-Control") ?? "").lowercased().contains("no-store"),
+                  data.count <= 64 * 1024 else { throw URLError(.badServerResponse) }
+            struct Response: Decodable { let faces: [[Double]] }
+            return try JSONDecoder().decode(Response.self, from: data).faces.filter { box in
+                box.count == 4 && box.allSatisfy { $0.isFinite && (0...1).contains($0) } && box[0] < box[2] && box[1] < box[3]
+            }
+        }
+        pending[source] = task
+        defer { pending[source] = nil }
+        let result = try await task.value
+        if order.count >= 100 { cached.removeValue(forKey: order.removeFirst()) }
+        cached[source] = result; order.append(source)
+        return result
     }
 }
 
@@ -201,6 +273,9 @@ private struct AnimatedArtwork: View {
     let url: URL
     let accent: Color
     var contentMode: ContentMode = .fill
+    var focusOnFaces = false
+    var faces: [[Double]] = []
+    var faceFallbackY = 0.28
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var frames: AnimatedArtworkFrames?
@@ -213,8 +288,13 @@ private struct AnimatedArtwork: View {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || luminanceReduced || frames.images.count == 1)) { context in
                     let time = max(0, context.date.timeIntervalSince(started)).truncatingRemainder(dividingBy: frames.duration)
                     let index = reduceMotion || luminanceReduced ? 0 : (frames.frameEnds.firstIndex { time < $0 } ?? 0)
-                    Image(decorative: frames.images[index], scale: 1).resizable().aspectRatio(contentMode: contentMode)
-                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                    if focusOnFaces && contentMode == .fill {
+                        ArtworkImage(image: Image(decorative: frames.images[index], scale: 1), faces: faces, faceFallbackY: faceFallbackY)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                    } else {
+                        Image(decorative: frames.images[index], scale: 1).resizable().aspectRatio(contentMode: contentMode)
+                            .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                    }
                 }
             } else if failed {
                 Button { attempt += 1 } label: {

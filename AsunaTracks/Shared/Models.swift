@@ -338,3 +338,39 @@ struct MediaEpisode: Decodable, Identifiable {
     var votes: EpisodeVotes?
     var number: String { episodeNumber.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "?" }
 }
+
+/// Matches the site's bannerFaceCrop scoring, including headroom and groups of faces.
+enum BannerFaceFocus {
+    static func position(faces: [[Double]], visible: Double, axis: Int, fallback: Double) -> Double {
+        let fallback = fallback.isFinite ? min(1, max(0, fallback)) : 0.5
+        guard [0, 1].contains(axis), visible.isFinite, visible > 0, visible < 1 else { return fallback }
+        let limit = 1 - visible
+        let regions = faces.compactMap { box -> (start: Double, end: Double, weight: Double)? in
+            guard box.count == 4, box.allSatisfy({ $0.isFinite && (0...1).contains($0) }),
+                  box[0] < box[2], box[1] < box[3] else { return nil }
+            let length = box[axis + 2] - box[axis]
+            return (max(0, box[axis] - length * (axis == 1 ? 0.38 : 0.22)),
+                    min(1, box[axis + 2] + length * 0.2),
+                    sqrt((box[2] - box[0]) * (box[3] - box[1])))
+        }
+        guard !regions.isEmpty else { return fallback }
+        func clamp(_ start: Double) -> Double { max(0, min(limit, start)) }
+        let preferred = fallback * limit
+        var candidates = [preferred, 0, limit]
+        for region in regions {
+            candidates += [clamp(region.start), clamp(region.end - visible), clamp((region.start + region.end - visible) / 2)]
+        }
+        var best = preferred, bestScore = -Double.infinity
+        for start in candidates {
+            let end = start + visible
+            var score = -abs(start - preferred) * 0.001
+            for region in regions {
+                let overlap = max(0, min(end, region.end) - max(start, region.start))
+                let coverage = overlap / (region.end - region.start)
+                score += region.weight * (pow(coverage, 3) - coverage * abs(start + visible / 2 - (region.start + region.end) / 2) * 0.12)
+            }
+            if score > bestScore { best = start; bestScore = score }
+        }
+        return best / limit
+    }
+}

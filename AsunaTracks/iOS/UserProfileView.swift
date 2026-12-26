@@ -113,7 +113,7 @@ struct UserProfileView: View {
     }
     private func hero(_ user: User) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let banner = user.bannerUrl, !banner.isEmpty { AsunaArtwork(path: banner, accent: user.accountTheme.accent).frame(height: 190).clipShape(.rect(cornerRadius: 22)) }
+            if let banner = user.bannerUrl, !banner.isEmpty { AsunaArtwork(path: banner, accent: user.accountTheme.accent, focusOnFaces: true).frame(height: 190).clipShape(.rect(cornerRadius: 22)) }
             HStack(spacing: 16) {
                 ProfileAvatar(user: user, size: 82)
                 VStack(alignment: .leading, spacing: 5) {

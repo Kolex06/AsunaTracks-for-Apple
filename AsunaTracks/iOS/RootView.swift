@@ -448,7 +448,8 @@ struct FeaturedShowcase: View {
             .foregroundStyle(.white)
             .background {
                 GeometryReader { geometry in
-                    Poster(media: media).frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                    AsunaArtwork(path: media.bannerImageUrl ?? media.imageUrl, accent: theme.accent, focusOnFaces: true)
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
                         .overlay(LinearGradient(colors: [AsunaStyle.navy.opacity(0.68), AsunaStyle.navy.opacity(0.96)], startPoint: .top, endPoint: .bottom))
                 }
             }
@@ -570,7 +571,7 @@ struct HeroView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: wide ? 250 : 180)
-                .overlay { AsunaArtwork(path: media.bannerImageUrl ?? media.imageUrl, accent: theme.accent) }
+                .overlay { AsunaArtwork(path: media.bannerImageUrl ?? media.imageUrl, accent: theme.accent, focusOnFaces: true) }
                 .overlay { LinearGradient(colors: [.black.opacity(0.05), AsunaStyle.navy.opacity(0.96)], startPoint: .top, endPoint: .bottom) }
                 .clipped().accessibilityHidden(true)
             HStack(alignment: .top, spacing: wide ? 26 : 16) {

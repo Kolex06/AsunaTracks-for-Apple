@@ -12,7 +12,8 @@ struct AdvanceEpisodeIntent: AppIntent {
         [.background]
         #endif
     }
-    #if os(macOS)
+    // Xcode 26 SDKs do not declare the macOS 27 execution-target API.
+    #if os(macOS) && compiler(>=6.4)
     @available(macOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { [.main] }
     #endif

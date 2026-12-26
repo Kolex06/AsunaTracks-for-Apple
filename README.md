@@ -20,6 +20,7 @@ Requires **macOS 26+, iOS/iPadOS 26+, or watchOS 26+**. iPhone/iPad and Watch do
 - Discover's clickable cover fan, drag momentum, and horizontal trackpad scrolling on Mac; no Shift key needed. Native For You uses the site's authenticated recommendations, reasons, and genre mixes, with honest fallback/sign-in states. Upcoming, most-tracked, highly rated, recent updates, and popular characters have their own sections.
 - Native Browse and separate Top rankings, anime/manga/novel/character search, genres, and automatic pagination. Novels use the dedicated `/public/api/novels` catalog.
 - Aligned portrait cards, two-line titles, separate AsunaTracks/MAL scores, rating counts, status colors, and artwork fallbacks.
+- Face-aware banners use the same anime-face detection and crop rules as the main and streaming sites, adapting to each window and device size.
 - Native title details with Grid, Number and Detailed episode layouts, episode voting, characters, related titles, artwork, reviews, favorites, and tracking controls.
 - My List with category/status filters, actual update-time sorting, notes, scores, and episode/chapter logging.
 - Account colors, custom accent, and intensity from the settings API. Local light/dark/system appearance.

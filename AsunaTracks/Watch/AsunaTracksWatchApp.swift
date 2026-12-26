@@ -231,7 +231,7 @@ private struct WatchEpisodesView: View {
             ForEach(items) { episode in
                 VStack(alignment: .leading, spacing: 8) {
                     if let image = episode.imageUrl ?? episode.coverImageUrl, !image.isEmpty {
-                        AsunaArtwork(path: image, accent: store.accent).frame(height: 70).clipShape(.rect(cornerRadius: 10))
+                        AsunaArtwork(path: image, accent: store.accent, focusOnFaces: true, faceFallbackY: 0.5).frame(height: 70).clipShape(.rect(cornerRadius: 10))
                     }
                     Text("Episode \(episode.number)").font(.caption.bold()).foregroundStyle(store.accent)
                     if let title = episode.title { Text(title).font(.footnote).fixedSize(horizontal: false, vertical: true) }

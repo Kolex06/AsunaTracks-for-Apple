@@ -13,6 +13,7 @@ publisher = 'Tests/Support/ProgressPublisherStub.swift'
 watch = ['AsunaTracks/Watch/WatchStore.swift', publisher]
 recommendations = ['AsunaTracks/iOS/RecommendationFeed.swift']
 suites = {
+    'BannerFaceFocus': ([], []),
     'ModelContract': ([], ['Tests/Fixtures']),
     'APITransport': ([], []),
     'NativeFeatures': (['AsunaTracks/Shared/ProfileBio.swift', 'AsunaTracks/Shared/ProgressPublisher.swift'], []),

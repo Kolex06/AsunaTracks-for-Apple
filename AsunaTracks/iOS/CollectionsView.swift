@@ -153,7 +153,7 @@ private struct CollectionArtwork: View {
     var body: some View {
         GeometryReader { geometry in
             if let artwork = collection.artwork {
-                AsunaArtwork(path: artwork, accent: theme.accent)
+                AsunaArtwork(path: artwork, accent: theme.accent, focusOnFaces: true)
             } else {
                 let posters = Array((collection.previewItems ?? collection.items?.map(\.media) ?? []).prefix(4))
                 HStack(spacing: 3) {
